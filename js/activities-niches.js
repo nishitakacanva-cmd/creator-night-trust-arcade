@@ -83,7 +83,7 @@
       const shell = (pts, phi = .55) => new T.LatheGeometry(pts.map(([r, y]) => new T.Vector2(r, y)), 36, Math.PI / 2 + phi / 2, Math.PI * 2 - phi);
       const mk = (id, conf) => {
         const G = GARM[id], gg = new T.Group(); gg.visible = false; form.add(gg); gg.position.y = .8;
-        const mat = id === 'bomber' ? new T.MeshPhysicalMaterial({ color: G.color, roughness: .9, sheen: 1, sheenColor: new T.Color('#e4b8d6'), sheenRoughness: .35 }) : c.std(G.color, { roughness: id === 'blazer' ? .82 : .6 });
+        const mat = c.std(G.color, { roughness: id === 'bomber' ? .78 : id === 'blazer' ? .82 : .6 });   // standard material: no sheen/transmission shader variants
         mat.side = T.DoubleSide;
         const body = c.mesh(shell(conf.body, conf.phi), mat, gg); body.scale.z = .78;
         for (const s of [-1, 1]) { const sl = c.mesh(c.cylGeo(.055, .075, conf.sleeve, 14), mat, gg, s * .225, .5 - conf.sleeve / 2, 0); sl.rotation.z = s * .12; if (conf.cuff) c.mesh(c.cylGeo(.058, .058, .05, 14), conf.cuff, gg, s * (.225 + Math.sin(.12) * conf.sleeve / 2), .5 - conf.sleeve + .02, 0); }
@@ -323,7 +323,7 @@
     init: () => ({ i: 0, shots: {}, light: 'ring', diary: [], cover: null, evidence: false, verdict: null }),
     build(c, P) {
       const h = H(c), T = c.THREE, g = new T.Group(); g.name = 'glow_booth'; P.group.add(g); this.g = g;
-      const white = c.std('#f3eff4', { roughness: .4 }), ink = c.std('#1a1520', { roughness: .45 }), glass = new T.MeshPhysicalMaterial({ color: '#ffd6c4', roughness: .05, transmission: .6, thickness: .3, ior: 1.45, transparent: true, opacity: .85 });
+      const white = c.std('#f3eff4', { roughness: .4 }), ink = c.std('#1a1520', { roughness: .45 }), glass = new T.MeshStandardMaterial({ color: '#ffd6c4', roughness: .08, metalness: 0, transparent: true, opacity: .62, depthWrite: false });   // no transmission pass
       const pod = new T.Group(); pod.position.set(.9, 0, -2.35); g.add(pod); this.pod = pod;
       h.cyl(pod, .3, .34, 1.0, 0, .62, 0, white, 36);
       const bottle = new T.Group(); bottle.position.set(-.05, 1.12, 0); pod.add(bottle); this.bottleMat = glass;

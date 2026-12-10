@@ -186,7 +186,11 @@
     c = deps; load();
     task = { light: new c.THREE.SpotLight('#fff0dc', 0, 9, .5, .65, 1.4), id: null, k: 0 }; task.light.castShadow = false; c.REFS.pav.fashion.group.parent.add(task.light, task.light.target);
     for (const [id, def] of Object.entries(DEFS)) {
-      try { def.build(c, c.REFS.pav[id], api(id)); def._board = makeBoard(id, def.board); def._built = true; def.sync && def.sync(state(id), api(id)); if (c.bakeStatic) { if (def.g) c.bakeStatic(def.g, id + '_activity_baked'); c.bakeStatic(def._board.g, id + '_board_baked'); } }
+      try { def.build(c, c.REFS.pav[id], api(id));
+        // Lights move to an always-visible twin group with the same transform: culling the props must not change the
+        // scene's light count (every change recompiles every visible material).
+        if (def.g && def.g.parent) { const ls = def.g.children.filter(ch => ch.isLight); if (ls.length) { const gl = new c.THREE.Group(); gl.name = id + '_activity_lights'; gl.position.copy(def.g.position); gl.quaternion.copy(def.g.quaternion); gl.scale.copy(def.g.scale); def.g.parent.add(gl); ls.forEach(l => gl.add(l)); } }
+        def._board = makeBoard(id, def.board); def._built = true; def.sync && def.sync(state(id), api(id)); if (c.bakeStatic) { if (def.g) c.bakeStatic(def.g, id + '_activity_baked'); c.bakeStatic(def._board.g, id + '_board_baked'); } }
       catch (e) { console.warn('[TrustActivities] build failed', id, e); }
     }
     c.rebuildTargets && c.rebuildTargets();

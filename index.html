@@ -275,6 +275,10 @@ const URLP = new URLSearchParams(location.search);
 const TEST_MODE = URLP.has('test');
 const NO_LOCK = !URLP.has('pointerlock') || URLP.has('nolock') || TEST_MODE;
 const IS_TOUCH_DEVICE = matchMedia('(pointer: coarse)').matches;
+const IS_HEADSET = /OculusBrowser|Quest|Pico/i.test(navigator.userAgent);
+/* Weak-device heuristic: phones, tablets, headsets in 2D mode, and low-core / low-memory machines start on the low tier
+   (no post-processing, no moon shadow, no MSAA on the page canvas). The visitor can still switch tiers. */
+const WEAK_DEVICE = IS_TOUCH_DEVICE || IS_HEADSET || (navigator.deviceMemory > 0 && navigator.deviceMemory <= 4) || (navigator.hardwareConcurrency > 0 && navigator.hardwareConcurrency <= 4);
 const QUALITY_PARAM = (URLP.get('q') || '').toLowerCase();       // high | medium | low
 
 const PALETTE = { purple: '#833AB4', magenta: '#C13584', pink: '#E1306C', red: '#FD1D1D', orange: '#F77737', amber: '#FCAF45', ink: '#121018', paper: '#FAF7F4', blue: '#5851DB' };
@@ -1081,8 +1085,9 @@ function playFeedback(event) {
 }
 
 /* ---------- renderer · scene · camera rig ---------- */
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, TEST_MODE ? 1 : 1.5));
+// MSAA stays on for headsets (the XR projection layer inherits it) and capable desktops; weak 2D devices skip it.
+const renderer = new THREE.WebGLRenderer({ antialias: IS_HEADSET || !WEAK_DEVICE || TEST_MODE, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, TEST_MODE ? 1 : 1.0));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -2413,7 +2418,7 @@ function buildWorld() {
    pavilion and corner lights, quality levels
    ============================================================================ */
 const LIGHTS = { all: [], tiers: { high: [], medium: [], low: [] }, movers: [], keys: [] };
-let QUALITY = QUALITY_PARAM || 'medium';
+let QUALITY = QUALITY_PARAM || (WEAK_DEVICE && !TEST_MODE ? 'low' : 'medium');
 function reg(light, tier = 'low') { LIGHTS.all.push(light); light.userData.tier = tier; return light; }
 
 const beamMat = (color) => new THREE.ShaderMaterial({
@@ -2428,7 +2433,7 @@ const beamMat = (color) => new THREE.ShaderMaterial({
 function makeMover(parent, pos, color, { spot = false, len = 17, radius = 2.2 } = {}) {
   const base = new THREE.Group(); base.position.copy(pos); parent.add(base);
   mesh(boxGeo(0.34, 0.12, 0.3), MAT.black, base, 0, 0.0, 0);
-  const yoke = new THREE.Group(); yoke.position.y = -0.1; base.add(yoke);
+  const yoke = new THREE.Group(); yoke.position.y = -0.1; yoke.userData.dynamic = true; base.add(yoke);
   for (const s of [-1, 1]) mesh(boxGeo(0.04, 0.28, 0.12), MAT.black, yoke, s * 0.17, -0.14, 0);
   const head = new THREE.Group(); head.position.y = -0.24; yoke.add(head);
   mesh(cylGeo(0.13, 0.15, 0.32, 16), MAT.black, head, 0, 0, 0);
@@ -2481,14 +2486,16 @@ function setupLights() {
 }
 function applyQuality(q, xr) {
   QUALITY = q;
-  const allow = xr ? ['low'] : q === 'high' ? ['low', 'medium', 'high'] : q === 'medium' ? ['low', 'medium'] : ['low'];
+  // Light counts and the moon shadow are part of every material's shader key, so they change only when the tier changes
+  // (start-up or the visitor's own choice), never from automatic scaling and never on entering XR.
+  const allow = q === 'high' ? ['low', 'medium', 'high'] : q === 'medium' ? ['low', 'medium'] : ['low'];
   for (const l of LIGHTS.all) l.visible = allow.includes(l.userData.tier);
   updateLightBudget();
-  if (LIGHTS.moon) LIGHTS.moon.castShadow = q !== 'low' || xr;
-  renderer.setPixelRatio(xr ? 1 : Math.min(window.devicePixelRatio || 1, TEST_MODE ? 1 : q === 'high' ? 1.25 : q === 'medium' ? 1.0 : 0.85));
+  if (LIGHTS.moon) LIGHTS.moon.castShadow = q !== 'low';
   renderer.shadowMap.needsUpdate = true;
   const qb = document.getElementById('btnQual'); if (qb) qb.textContent = q === 'high' ? 'HIGH' : q === 'medium' ? 'MED' : 'PERF';
-  if (typeof Post !== 'undefined') Post.resize();
+  if (xr) { renderer.setPixelRatio(1); return; }
+  if (typeof AutoQ !== 'undefined') { AutoQ.lvl = 0; AutoQ.floor = 99; AutoQ.apply(); }
 }
 
 // Bound actual PBR lights; decorative fixtures retain their emissive glow.
@@ -3596,7 +3603,7 @@ function captureCamera(cam, size = 1080) {
   try {
     renderer.xr.enabled = false;
     cam.aspect = cv.width / cv.height; cam.updateProjectionMatrix();
-    if (Post.composer && !XRS.active) { Post.pass.camera = cam; Post.composer.render(); } else renderer.render(scene,cam);
+    if (Post.active() && Post.composer) { Post.pass.camera = cam; Post.composer.render(); } else renderer.render(scene, cam);   // capture follows the current tier
     const edge = Math.min(cv.width,cv.height);
     out.getContext('2d').drawImage(cv,(cv.width-edge)/2,(cv.height-edge)/2,edge,edge,0,0,size,size);
     return out;
@@ -4012,7 +4019,7 @@ function bindUI() {
   document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => { const m = b.closest('.modal'); if (m) closeModal(m.id); });
   $('btnLang').onclick = () => setLang(S.lang === 'hi' ? 'en' : 'hi');
   $('btnMap').onclick = () => openModal('dlgMap'); $('btnPass').onclick = () => openModal('dlgPass');   $('btnHelp').onclick = () => openModal('dlgHelp');
-  if ($('btnQual')) $('btnQual').onclick = () => { AutoQ.on = false; const next = QUALITY === 'high' ? 'medium' : QUALITY === 'medium' ? 'low' : 'high'; applyQuality(next, false); toast(next === 'low' ? 'Performance mode (Max FPS)' : next === 'medium' ? 'Balanced graphics' : 'High graphics'); };
+  if ($('btnQual')) $('btnQual').onclick = () => { AutoQ.on = false; if (XRS.active) return; const next = QUALITY === 'high' ? 'medium' : QUALITY === 'medium' ? 'low' : 'high'; applyQuality(next, false); toast(next === 'low' ? 'Performance mode (Max FPS)' : next === 'medium' ? 'Balanced graphics' : 'High graphics'); };
   $('btnTour').onclick = () => Tour.toggle(); $('btnSound').onclick = () => toggleSound(); $('btnResearch').onclick = () => Research.toggle();
   $('hpResearch').onclick = () => { closeModal('dlgHelp', true); Research.toggle(true); }; $('hpCredits').onclick = () => $('creditsBox').classList.toggle('hidden');
   $('passSave').onclick = () => passImage().toBlob(b => saveFile('creator-night-pass.png', b, 'image/png'), 'image/png');
@@ -4443,8 +4450,11 @@ const Shot = {
    POST-PROCESSING · MAIN LOOP · BOOT
    ============================================================================ */
 const Post = {
-  composer: null, pass: null, bloom: null,
+  composer: null, pass: null, bloom: null, enabled: false,
+  active() { return this.enabled && QUALITY !== 'low' && !XRS.active; },
+  dispose() { if (!this.composer) return; try { this.bloom.dispose(); this.grade.dispose?.(); this.composer.dispose(); } catch (e) { /* ignore */ } this.composer = this.pass = this.bloom = this.grade = null; },
   init() {
+    if (this.composer) return;
     const rt = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, { type: THREE.HalfFloatType, samples: 2 });
     this.composer = new EffectComposer(renderer, rt);
     this.pass = new RenderPass(scene, camera); this.composer.addPass(this.pass);
@@ -4463,50 +4473,109 @@ const Post = {
   },
   resize() { if (!this.composer) return; const pr = renderer.getPixelRatio(); this.composer.setPixelRatio(pr); this.composer.setSize(window.innerWidth, window.innerHeight); this.bloom.resolution.set(Math.max(1, window.innerWidth / 3), Math.max(1, window.innerHeight / 3)); },
   render(dt) {
-    if (XRS.active || QUALITY === 'low' || !this.composer) { renderer.render(scene, activeCamera); return; }
+    if (!this.active()) { renderer.render(scene, activeCamera); return; }
+    if (!this.composer) this.init();
     this.pass.camera = activeCamera; this.grade.uniforms.uTime.value = (this.grade.uniforms.uTime.value + dt) % 100; this.composer.render(dt);
   },
 };
-const Perf = { fps: 60, acc: 0, n: 0, update(dt) { this.acc += dt; this.n++; if (this.acc > 0.5) { this.fps = this.n / this.acc; this.acc = 0; this.n = 0; } } };
+/* Perf reads real frame intervals in the live loop (unclamped), and the synthetic step in TEST_MODE ticks. */
+const Perf = { fps: 60, acc: 0, n: 0, worst: 0, worstWin: 0, longs: 0, update(dt) { if (dt > 1.0) return; this.acc += dt; this.n++; this.worstWin = Math.max(this.worstWin, dt); if (dt > 0.1) this.longs++; if (this.acc > 0.5) { this.fps = this.n / this.acc; this.worst = this.worstWin; this.acc = 0; this.n = 0; this.worstWin = 0; } } };
 /* automatic quality: if frames run slow for a few seconds, render fewer pixels, then drop lighting tiers; climb back when there is headroom */
 const AutoQ = {
-  on: !QUALITY_PARAM && !TEST_MODE, lvl: 0, acc: 0, n: 0, slow: 0, fast: 0, cool: 4, lastDown: -1e9, clock: 0,
-  LADDER: [['high', 1.25], ['medium', 1.05], ['medium', 0.9], ['low', 0.85], ['low', 0.7]],
-  init() { const start = QUALITY === 'high' ? 0 : QUALITY === 'medium' ? 1 : 3; this.lvl = start; this.minLvl = start; },
-  apply() { const [q, pr] = this.LADDER[this.lvl]; applyQuality(q, false); renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, pr)); Post.resize(); this.cool = 2; this.acc = this.n = 0; },
-  update(dt) {
-    if (!this.on || XRS.active || document.hidden || !S.started || S.ui.modal) return;
-    this.clock += dt; if (this.cool > 0) { this.cool -= dt; return; }
-    this.acc += dt; this.n++; if (this.acc < 1.0) return;
-    const fps = this.n / this.acc; this.acc = this.n = 0;
-    const qb = document.getElementById('btnQual'); if (qb) qb.title = `Graphics: ${QUALITY.toUpperCase()} · ${Math.round(fps)} FPS (click to switch)`;
-    if (fps < 48) { this.slow++; this.fast = 0; } else if (fps > 57) { this.fast++; this.slow = 0; } else { this.slow = 0; this.fast = 0; }
-    if (this.slow >= 1 && this.lvl < this.LADDER.length - 1) { this.lvl++; this.slow = 0; this.lastDown = this.clock; this.apply(); }
-    else if (this.fast >= 7 && this.lvl > this.minLvl && this.clock - this.lastDown > 25) { this.lvl--; this.fast = 0; this.apply(); }
+  on: !QUALITY_PARAM && !TEST_MODE, lvl: 0, floor: 99, win: 0, frames: 0, longs: 0, slow: 0, fast: 0, cool: 3, clock: 0, lastDown: -1e9, probe: null, last: null, log: [],
+  ladder() { return QUALITY === 'low' ? [[false, 1.0], [false, 0.85], [false, 0.7]] : QUALITY === 'high' ? [[true, 1.25], [true, 1.05], [false, 1.0], [false, 0.85], [false, 0.7]] : [[true, 1.0], [false, 1.0], [false, 0.85], [false, 0.7]]; },
+  init() { this.lvl = 0; this.floor = 99; this.apply(); },
+  apply() {
+    const L = this.ladder(); this.lvl = Math.max(0, Math.min(this.lvl, L.length - 1)); const [post, pr] = L[this.lvl];
+    Post.enabled = post; if (!post || QUALITY === 'low') Post.dispose();
+    if (!XRS.active) renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, TEST_MODE ? 1 : pr));
+    Post.resize(); this.cool = 2; this.reset();
+  },
+  reset() { this.win = this.frames = this.longs = 0; },
+  sample(real) {
+    // Real elapsed frame intervals only. Hidden tabs, resumed loops and XR sessions are not rendering measurements.
+    if (!this.on || XRS.active || !S.started || document.hidden || real > 1.0) { this.reset(); return; }
+    const m = S.ui.modal; if (m && m !== 'activity' && m !== 'ride-motion') { this.reset(); return; }   // 2D panels skip frames on purpose
+    this.clock += real; if (this.cool > 0) { this.cool -= real; return; }
+    this.win += real; this.frames++; if (real > 0.1) this.longs++;
+    if (this.win < 1.5) return;
+    const fps = this.frames / this.win, longs = this.longs; this.reset();
+    this.last = { fps: +fps.toFixed(1), longs, lvl: this.lvl };
+    const qb = document.getElementById('btnQual'); if (qb) qb.title = `Graphics: ${QUALITY.toUpperCase()} · ${Math.round(fps)} FPS measured (click to switch)`;
+    if (this.probe) {   // did the last step down help? If not (e.g. a 30 Hz power-saving cap), undo it and stop stepping.
+      const p = this.probe; this.probe = null;
+      if (fps < p.fps * 1.08 && longs >= p.longs) { this.floor = this.lvl - 1; this.lvl--; this.log.push({ t: +this.clock.toFixed(1), revert: this.lvl, fps }); this.apply(); return; }
+    }
+    if (fps < 40 || longs >= 3) { this.slow++; this.fast = 0; } else if (fps > 56 && !longs) { this.fast++; this.slow = 0; } else { this.slow = this.fast = 0; }
+    if (this.slow >= 2 && this.lvl < Math.min(this.floor, this.ladder().length - 1)) { this.probe = { fps, longs }; this.lvl++; this.slow = 0; this.lastDown = this.clock; this.log.push({ t: +this.clock.toFixed(1), down: this.lvl, fps, longs }); this.apply(); }
+    else if (this.fast >= 8 && this.lvl > 0 && this.clock - this.lastDown > 30) { this.lvl--; this.fast = 0; this.log.push({ t: +this.clock.toFixed(1), up: this.lvl, fps }); this.apply(); }
   },
 };
 
 let lastT = 0, frameN = 0, hudT = 0, screenT = 0;
-function loop(t) { const dt = Math.min(0.05, Math.max(0.0001, (t - (lastT || t)) / 1000)); lastT = t; frame(dt, true); }
+function loop(t) {
+  const real = lastT ? (t - lastT) / 1000 : 1 / 60; lastT = t;
+  Perf.update(real); AutoQ.sample(real);                 // measurements use the real interval
+  frame(Math.min(0.05, Math.max(0.0001, real)), true);   // simulation uses a clamped step
+}
+document.addEventListener('visibilitychange', () => { lastT = 0; AutoQ.reset(); });
 let FRAME_DRAW = true;
+/* A dirty canvas stays dirty until it is on show: visible through its whole parent chain and within reading range.
+   Far or hidden screens keep their flag and redraw (one texture upload) when the visitor comes near. */
+const _scrCam = new THREE.Vector3();
+function screenOnShow(s) {
+  for (let o = s.mesh; o; o = o.parent) if (!o.visible) return false;
+  const e = s.mesh.matrixWorld.elements, d2 = (e[12] - _scrCam.x) ** 2 + (e[13] - _scrCam.y) ** 2 + (e[14] - _scrCam.z) ** 2, r = s.live ? 70 : s.far || 42;
+  return d2 < r * r;
+}
+/* Small-object distance culling on render layer 0 (so it never fights code that toggles .visible). Amortised over 8 frames. */
+const FarCull = {
+  list: [], i: 0, on: true,
+  build() {
+    this.list.length = 0; WORLD.updateMatrixWorld(true); const sc = new THREE.Vector3();
+    WORLD.traverse(o => {
+      if (!(o.isMesh || o.isPoints || o.isLine) || o.isSkinnedMesh || o.frustumCulled === false || !o.geometry) return;
+      for (let p = o; p && p !== WORLD; p = p.parent) if (p.userData.noCull || p.userData.held || /^person_/.test(p.name || '')) return;
+      const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); if (!g.boundingSphere || !isFinite(g.boundingSphere.radius)) return;
+      sc.setFromMatrixScale(o.matrixWorld); const r = g.boundingSphere.radius * Math.max(sc.x, sc.y, sc.z); if (r > 2.4) return;
+      this.list.push({ o, r, c: g.boundingSphere.center });
+    });
+    return this.list.length;
+  },
+  update() {
+    const L = this.list; if (!L.length) return;
+    activeCamera.getWorldPosition(_scrCam); const k = XRS.active ? 1.1 : QUALITY === 'high' ? 1.35 : QUALITY === 'medium' ? 1.0 : 0.75, n = Math.ceil(L.length / 8);
+    for (let j = 0; j < n; j++) {
+      const e = L[this.i]; this.i = (this.i + 1) % L.length; const o = e.o; if (!this.on) { o.layers.enable(0); continue; }
+      const m = o.matrixWorld.elements, c = e.c, x = m[0] * c.x + m[4] * c.y + m[8] * c.z + m[12] - _scrCam.x, y = m[1] * c.x + m[5] * c.y + m[9] * c.z + m[13] - _scrCam.y, z = m[2] * c.x + m[6] * c.y + m[10] * c.z + m[14] - _scrCam.z;
+      const lim = (e.r < .3 ? 24 : e.r < .8 ? 36 : e.r < 1.5 ? 50 : 62) * k;
+      if (x * x + y * y + z * z > lim * lim) o.layers.disable(0); else o.layers.enable(0);
+    }
+  },
+};
+/* Frame profiler: per-section CPU time (ms), exponentially averaged. Read with TrustArcade.prof(). */
+const FP = { avg: {}, last: 0, redraws: 0, mark(k) { const n = performance.now(), d = n - this.last; this.last = n; this.avg[k] = (this.avg[k] || d) * 0.9 + d * 0.1; } };
 function frame(dt, draw = true) {
-  frameN++; Perf.update(dt); FRAME_DRAW = draw; if (frameN % 30 === 0) updateLightBudget();
-  updateMovement(dt); applyRig(dt);
-  Show.update(dt); updatePeople(dt); Self.update(dt, player.moving); window.TrustSocial?.updateHeldProps(); updateGames(dt);
-  updateXR(dt); VRPanel.update(dt); window.TrustXR?.update(dt); window.TrustRides?.update(dt); window.TrustActivities?.update(dt);
-  if (frameN % 3 === 0 && !S.ui.modal) updateHover();
+  FP.last = performance.now();
+  frameN++; FRAME_DRAW = draw; if (frameN % 30 === 0) updateLightBudget();
+  updateMovement(dt); applyRig(dt); FP.mark('move');
+  Show.update(dt); FP.mark('show'); updatePeople(dt); Self.update(dt, player.moving); FP.mark('people'); window.TrustSocial?.updateHeldProps(); updateGames(dt);
+  updateXR(dt); VRPanel.update(dt); window.TrustXR?.update(dt); FP.mark('xr'); window.TrustRides?.update(dt); FP.mark('rides'); window.TrustActivities?.update(dt); FP.mark('activities');
+  if (frameN % 3 === 0 && !S.ui.modal) updateHover(); FarCull.update(); FP.mark('hover');
   updateZones(dt); checkExit(); updateTweens(dt); Research.update(dt);
 
   if (REFS.fx.aviationPts) REFS.fx.aviationPts.visible = Math.sin(Show.elapsed * 3) > 0;
-  Sound.update(dt); if (frameN % 2 === 0) MiniMap.update(dt * 2); AutoQ.update(dt);
+  Sound.update(dt); if (frameN % 2 === 0) MiniMap.update(dt * 2); FP.mark('misc');
   hudT += dt; if (hudT > 0.5) { hudT = 0; updateShowChip(); updateSubs(); if (REFS.screens.schedule) REFS.screens.schedule.invalidate(); }
   screenT += dt; const liveTick = screenT > 1 / 6; if (liveTick) screenT = 0;
-  if ((XRS.active || !S.ui.modal || S.ui.modal==='ride-motion' || S.ui.modal==='activity') && (draw || frameN % 30 === 0)) for (const s of SCREENS) if (s.dirty || (s.live && liveTick)) { if (s.mesh.visible || s.live) s.redraw(Show.elapsed); }
+  let redraws = 0; if ((XRS.active || !S.ui.modal || S.ui.modal==='ride-motion' || S.ui.modal==='activity') && (draw || frameN % 30 === 0)) { activeCamera.getWorldPosition(_scrCam); for (const s of SCREENS) if ((s.dirty || (s.live && liveTick)) && screenOnShow(s)) { s.redraw(Show.elapsed); redraws++; } }
+  FP.redraws = FP.redraws * 0.9 + redraws * 0.1; FP.mark('screens');
   const every = QUALITY === 'high' ? 8 : 16; if (frameN % every === 0 || frameN < 4) renderer.shadowMap.needsUpdate = true;
   if (!draw || (!XRS.active && S.ui.modal && S.ui.modal !== 'ride-motion' && S.ui.modal !== 'activity' && frameN % 4 !== 0)) return;
   renderer.info.reset();
   if (Booth.recording) { const shot = captureCamera(Booth.cam, 720); Booth.recording.ctx.drawImage(shot, 0, 0); }
   else Post.render(dt);
+  FP.mark('render');
 }
 
 async function loadFonts() {
@@ -4526,7 +4595,7 @@ async function init() {
   window.TrustXR?.install({ THREE, scene, renderer, rig, camera, CanvasScreen, uiBtn, txt, rrect, darkBg, wrapLines, F, PALETTE, rboxGeo, XRS, VRPanel, S, closeModal, Sound, rebuildTargets: () => { RAY_TARGETS = [...interactables, ...occluders]; } });
   window.TrustXR?.registerOverlay(VRPanel.screen.mesh, () => VRPanel.group.visible);
   $('btnView').onclick=toggleView;
- Post.init(); Tour.init(); AutoQ.init(); MiniMap.init(); applyQuality(QUALITY, false);
+ Tour.init(); MiniMap.init(); applyQuality(QUALITY, false);   // applyQuality → AutoQ.apply decides whether a composer is needed
   window.TrustSocial.install({THREE, WORLD, REFS, MAT, Person, Assets, Self, CanvasScreen, mesh, boxGeo, cylGeo, std, neonSign, drawMark, txt, rrect, setInteractable, colBox, colCircle, openModal, closeModal, Booth, Sound, camera, LAYER_SELF, TRAVEL, SAMPLE_LOUNGE, addPlatform, PEOPLE_BY, Merger, rboxGeo, torusGeo,
     selfie:()=>captureFestivalPhoto(true), capture: () => composePost(captureCamera(camera,1080)), showPhoto, saveFile, player, L, S, persistSoon});
 
@@ -4549,8 +4618,16 @@ async function init() {
   const curatedStatus=await curatedReady;await window.brandArtReady;
   player.x = START.x; player.z = START.z; player.yaw = START.yaw; player.pitch = START.pitch || 0; applyRig(1);
   Show.update(0.001); renderer.shadowMap.needsUpdate = true;
-  setLoad(.97, 'Preparing the festival lights…');
-  await renderer.compileAsync(scene, camera); setLoad(1);
+  for (const o of [REFS.dj, REFS.led && REFS.led.mesh, REFS.panelSet, REFS.podium, REFS.trophyTable, REFS.awardDecal, ...(REFS.trophies || []), ...(REFS.imag || [])]) if (o) o.userData.dynamic = true;
+  bakeStatic(REFS.stage, 'stage_baked');
+  setLoad(.95, 'Preparing the festival lights…');
+  await renderer.compileAsync(scene, camera);
+  { // upload textures now rather than on first sight (first-visit hitches on phones)
+    const texs = new Set(); scene.traverse(o => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'alphaMap']) { const t = m[k]; if (t && t.isTexture && !t.isRenderTargetTexture && !t.isCanvasTexture) texs.add(t); } });
+    let n = 0; for (const t of texs) { try { renderer.initTexture(t); } catch (e) { /* ignore */ } if (++n % 16 === 0) { setLoad(.95 + .04 * n / texs.size); await new Promise(r => setTimeout(r, 0)); } }
+  }
+  FarCull.build(); setTimeout(() => FarCull.build(), 4000);
+  setLoad(1);
   if (!TEST_MODE) renderer.setAnimationLoop(loop); else frame(0.016, true);
   setTimeout(() => { $('loader').classList.add('hidden'); if (!S.started) $('start').classList.remove('hidden'); }, 250);
   window.TrustArcade = debugAPI(); window.TrustArcade.ready = true;
@@ -4596,9 +4673,13 @@ function debugAPI() {
     surface(x, z) { return surfaceAt(x, z); },
     mapPick(x, z) { return mapPick(x, z); },
     people(re) { return PEOPLE.filter(p => !re || new RegExp(re).test(p.key)).map(p => ({ k: p.key, base: p.base, cur: p.curName, seated: p.seated, x: +p.pos.x.toFixed(2), z: +p.pos.z.toFixed(2), y: +p.group.position.y.toFixed(2), yaw: +p.yaw.toFixed(2), onStage: !!p.onStage, path: !!p.path })); },
-    stats() { const i = renderer.info; return { calls: i.render.calls, tris: i.render.triangles, geos: i.memory.geometries, tex: i.memory.textures, fps: Perf.fps, people: PEOPLE.length, failed: Assets.failed, lights: LIGHTS.all.filter(l => l.visible).length }; },
+    stats() { const i = renderer.info; return { calls: i.render.calls, tris: i.render.triangles, geos: i.memory.geometries, tex: i.memory.textures, programs: (i.programs || []).length, fps: Perf.fps, people: PEOPLE.length, failed: Assets.failed, lights: LIGHTS.all.filter(l => l.visible).length, quality: QUALITY, post: Post.active(), composer: !!Post.composer, pr: renderer.getPixelRatio(), autoq: AutoQ.last, autoqLog: AutoQ.log.slice(-6), worstFrame: Perf.worst }; },
     shot(eye, tgt) { Shot.enter(eye, tgt); }, unshot() { Shot.exit(); },
     blocked(x, z, r = PLAYER_RADIUS) { return pointBlocked(x, z, r); },
+    _progs() { return (renderer.info.programs || []).map(p => ({ id: p.id, name: p.name, key: String(p.cacheKey).replace(/\s+/g, ' ') })); },
+    _lightList() { const out = []; scene.traverse(o => { if (!o.isLight || o.isAmbientLight) return; let vis = true; for (let p = o; p; p = p.parent) if (!p.visible) { vis = false; break; } let path = []; for (let p = o.parent; p && p !== scene && path.length < 3; p = p.parent) path.push(p.name || p.type); out.push({ t: o.type.replace('Light', ''), n: o.name, vis, inAll: LIGHTS.all.includes(o), tier: o.userData.tier, I: +o.intensity.toFixed(2), path: path.join('<') }); }); return out; },
+    _lightState() { let pt = 0, sp = 0, dir = 0, hemi = 0, sh = 0; scene.traverseVisible(o => { if (!o.isLight) return; if (o.isPointLight) pt++; else if (o.isSpotLight) sp++; else if (o.isDirectionalLight) dir++; else if (o.isHemisphereLight) hemi++; if (o.castShadow) sh++; }); return { pt, sp, dir, hemi, sh }; },
+    prof() { return { ms: Object.fromEntries(Object.entries(FP.avg).map(([k, v]) => [k, +v.toFixed(2)])), redrawsPerFrame: +FP.redraws.toFixed(2), screens: SCREENS.length, live: SCREENS.filter(s => s.live).length, rayTargets: RAY_TARGETS.length, occluders: occluders.length, occluderTris: occluders.reduce((a, m) => a + (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3, 0) | 0, people: PEOPLE.length, mixersActive: PEOPLE.filter(p => p.ok && p.group.visible).length }; },
     collidersIn(x0, z0, x1, z1) { return colliders.filter(c => c.enabled && (c.type === 'circle' ? c.x + c.r > x0 && c.x - c.r < x1 && c.z + c.r > z0 && c.z - c.r < z1 : c.type === 'box' ? c.x1 > x0 && c.x0 < x1 && c.z1 > z0 && c.z0 < z1 : Math.hypot(c.x - (x0 + x1) / 2, c.z - (z0 + z1) / 2) < Math.hypot(x1 - x0, z1 - z0) / 2 + Math.hypot(c.hw, c.hd))).map(c => ({ n: c.name, t: c.type, x0: +(c.x0 ?? c.x).toFixed?.(2), z0: +(c.z0 ?? c.z).toFixed?.(2), x1: c.x1, z1: c.z1, r: c.r })); },
     trees() { return TREES.map(t => ({ ...t })); },
     roster() { return Casting.rows.slice(); }, castAudit() { return Casting.audit(); }, menuKeys() { return Object.keys(TRAVEL).filter(k => PLACES[k]); },
@@ -4611,7 +4692,7 @@ function debugAPI() {
     },
     xrFake(on) { XRS.active = !!on; return XRS.active; }, vrPanel(mode, tab) { XRS.active = true; VRPanel.show(mode, tab); VRPanel.screen.redraw(0); return VRPanel.screen.canvas.toDataURL('image/jpeg', .85); },
     ground(x, z) { return groundAt(x, z); },
-    tick(n = 1, dt = 1 / 30, draw = true) { for (let i = 0; i < n; i++) frame(dt, draw && i === n - 1); return Perf.fps; },
+    tick(n = 1, dt = 1 / 30, draw = true) { for (let i = 0; i < n; i++) { Perf.update(dt); frame(dt, draw && i === n - 1); } return Perf.fps; },
     key(code, down = true) { if (down) keys.add(code); else keys.delete(code); },
   };
 }
