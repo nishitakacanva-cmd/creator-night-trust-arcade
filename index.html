@@ -3992,7 +3992,7 @@ function showPhoto(canvas) {
 function fillHelp() {
   const desk = S.lang === 'hi'
     ? ['<b>चलना:</b> WASD या ऐरो की, Shift से दौड़ें। माउस से देखें, स्क्रॉल से आगे-पीछे बढ़ें।', '<b>इस्तेमाल:</b> स्क्रीन, क्रिएटर या चीज़ पर क्लिक करें। E/Enter भी काम करता है।', '<b>टूर:</b> T दबाएँ और स्क्रॉल करके पूरे ग्राउंड का गाइडेड टूर लें।', '<b>नक्शा:</b> ऊपर बाईं ओर के मैप पर टैप करें (या M दबाएँ), कोई जगह चुनें और "यहाँ चलें" दबाकर सीधे वहाँ पहुँचें।', '<b>शॉर्टकट:</b> M नक्शा, P पासपोर्ट, H मदद, L रिसर्च ओवरले, Esc पॉइंटर छोड़ें।', '<b>VR:</b> बायाँ स्टिक चलना, दायाँ स्टिक मुड़ना, दायाँ ग्रिप टेलीपोर्ट, ट्रिगर इस्तेमाल, B/Y पैनल।']
-    : ['<b>Walk:</b> WASD or arrow keys, Shift to run. Drag to look around. Release and click a person or object; no Esc needed.', '<b>Use:</b> click a screen, creator or object. E or Enter works too.', '<b>Tour:</b> press T, then scroll to glide through the whole ground.', '<b>Map:</b> tap the map in the top-left corner (or press M), pick any spot and press Go to jump straight there.', '<b>Shortcuts:</b> M map, P passport, H help, L researcher overlay, Esc closes a panel.', '<b>VR:</b> left stick walks, right stick turns, right grip teleports, trigger uses, B/Y opens the panel.'];
+    : ['<b>Walk:</b> WASD or arrow keys, Shift to run. Drag to look around. Release and click a person or object; no Esc needed.', '<b>Use:</b> click a screen, creator or object. E or Enter works too.', '<b>Tour:</b> press T, then scroll to glide through the whole ground.', '<b>Map:</b> tap the map in the top-left corner (or press M), pick any spot and press Go to jump straight there.', '<b>Shortcuts:</b> M map, P passport, H help, L researcher overlay, Esc closes a panel.', '<b>VR:</b> left stick walks, right stick turns (push it forward to aim a teleport), grip grabs and throws, trigger uses, B/Y opens the panel.'];
   $('helpBody').innerHTML = desk.map(l => `<p style="margin:6px 0">${l}</p>`).join('') + `<p class="fine">${esc(T('unofficial'))}</p>`;
   $('creditsBox').textContent = CREDITS;
 }
@@ -4454,7 +4454,7 @@ const VRPanel = {
       txt(c, T('chooseLook'), P, 146, 26, { w: 700, color: 'rgba(250,247,244,.75)' });
       this.drawLooks(c, s, P, 162, w - 2 * P, 250);
       this.drawIdentity(c, s, P, 470, w - 2 * P);
-      txt(c, S.lang === 'hi' ? 'बायाँ स्टिक: चलें · दायाँ स्टिक: मुड़ें · दायाँ ग्रिप: टेलीपोर्ट · ट्रिगर: चुनें · B/Y: मेन्यू' : 'Left stick: move · Right stick: turn · Right grip: teleport · Trigger: select · B/Y: menu', P, 612, 22, { color: 'rgba(250,247,244,.62)', maxW: w - 2 * P });
+      txt(c, S.lang === 'hi' ? 'बायाँ स्टिक: चलें · दायाँ स्टिक: मुड़ें, आगे धकेलें तो टेलीपोर्ट · ग्रिप: पकड़ें · ट्रिगर: चुनें · B/Y: मेन्यू' : 'Left stick: move · Right stick: turn, push forward to teleport · Grip: grab · Trigger: select · B/Y: menu', P, 612, 22, { color: 'rgba(250,247,244,.62)', maxW: w - 2 * P });
       if (this.mode === 'welcome') uiBtn(c, s, 'go', P, h - 148, w - 2 * P, 92, T('enter'), { size: 38, onClick: () => { startExperience({ sound: true, consent: false }); this.hide(); } });
       else uiBtn(c, s, 'done', P, h - 148, w - 2 * P, 92, S.lang === 'hi' ? 'हो गया' : 'Done', { size: 36, onClick: () => this.show('menu', 'you') });
       txt(c, L(TXT.unofficialShort), w / 2, h - 24, 21, { align: 'center', color: 'rgba(250,247,244,.55)', w: 500, maxW: w - 2 * P });

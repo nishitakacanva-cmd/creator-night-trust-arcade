@@ -525,70 +525,196 @@
     }
   }
 
-  /* ======================= COLLAB CLAW ======================= */
-  const CL = { g: null, claw: null, prongs: [], caps: null, capPos: [], x: 50, busy: false, held: null, chute: null };
-  const zoneOfX = x => Math.min(2, Math.max(0, Math.floor((x - 10) / 26.7)));          // slider 10..90 → three capsule bays
+  /* ======================= COLLAB CLAW: the cabinet is the game =======================
+     Steer the real claw with the joystick (drag it with mouse or touch, squeeze-grab it in a headset, or hold the arrow
+     buttons on the cabinet pad / the compact strip), press DROP, and the claw grabs the capsule actually under it,
+     lifts, travels to the chute and lets go. The capsule rolls into the hatch; collect it and its dilemma card rises out
+     of the machine. Answer it and the answer goes to your passport. One authoritative state: CL.state. */
+  const CL = { g: null, claw: null, prongs: [], caps: null, capPos: [], held: null, x: -.55, z: .45, y: 2.2, input: { x: 0, z: 0 }, stickGrab: null, state: 'idle', t: 0, target: null, prize: null, card: null, answered: {}, msg: '' };
+  const CLB = { x0: -.6, x1: .6, z0: -.42, z1: .46 }, CL_HOME = { x: -.55, z: .45 }, CL_TOP = 2.2;
+  const DIL_IDS = ['gifted', 'paid', 'context'];
+  try { CL.answered = JSON.parse(sessionStorage.getItem('otf_claw_v5') || '{}') || {}; } catch (e) { CL.answered = {}; }
+  const clawBusy = () => CL.state !== 'idle';
+  const clawBusyCue = () => CL.state === 'tray' ? 'Collect your capsule from the hatch first' : CL.state === 'card' ? 'Answer the dilemma card first' : 'The claw is busy';
   function buildClaw() {
-    const p = RIDES.collab.pin, g = group('ride_collab', p.x, p.z); CL.g = g; const T = c.THREE;
+    const p = RIDES.collab.pin, g = group('ride_collab', p.x, p.z); CL.g = g; CL.p = p; const T = c.THREE;
     const plum = c.std('#21172e', { roughness: .32, metalness: .44 }), glass = c.std('#dbbae9', { transparent: true, opacity: .12, depthWrite: false, roughness: .18 });
     solid(g, 1.6, .8, 1.6, 0, .54, 0, plum); solid(g, 1.7, .28, 1.7, 0, 2.66, 0, plum); solid(g, 1.62, .14, 1.76, 0, 1.0, .07, c.MAT.metal);
     solid(g, 1.5, 1.3, .055, 0, 1.79, -.77, plum);
-    const face = solid(g, 1.44, 1.3, .014, 0, 1.79, .77, glass);
+    const face = solid(g, 1.44, 1.3, .014, 0, 1.79, .77, glass); face.userData.dynamic = true;
     for (const x of [-.75, .75]) for (const z of [-.75, .75]) { tube(g, .035, 1.45, x, 1.8, z); solid(g, .018, 1.4, .025, x, 1.8, z + .02, c.std(palette[x < 0 ? 0 : 2], { emissive: palette[x < 0 ? 0 : 2], emissiveIntensity: .6 })); }
-    // Three capsule bays, each one dilemma type, with matching colours on the glass label strip.
-    const caps = new T.InstancedMesh(new T.SphereGeometry(.07, 14, 10), new T.MeshStandardMaterial({ roughness: .3, metalness: .1 }), 81); CL.caps = caps; g.add(caps); caps.position.y = .84;
+    // Backlit interior (as real cabinets are): the claw and capsules read by silhouette and matcap shading, no extra scene light.
+    { const cv = document.createElement('canvas'); cv.width = 64; cv.height = 128; const x = cv.getContext('2d'), gr = x.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, '#ffd6ef'); gr.addColorStop(.55, '#c58ae8'); gr.addColorStop(1, '#5d3f8c'); x.fillStyle = gr; x.fillRect(0, 0, 64, 128);
+      const bt = new T.CanvasTexture(cv); bt.colorSpace = T.SRGBColorSpace; const back = c.mesh(new T.PlaneGeometry(1.44, 1.24), new T.MeshBasicMaterial({ map: bt }), g, 0, 1.79, -.735); back.userData.dynamic = true; back.raycast = () => {};
+      solid(g, 1.3, .03, .06, 0, 2.5, .6, c.std('#fff6fb', { emissive: '#fff6fb', emissiveIntensity: 1.6 })); }
+    // Gantry rails the claw visibly runs on.
+    for (const x of [-.68, .68]) solid(g, .04, .04, 1.4, x, 2.44, 0, c.MAT.alu);
+    CL.bridge = solid(g, 1.36, .05, .06, 0, 2.4, CL.z, c.MAT.alu); CL.bridge.userData.dynamic = true;
+    // Capsule bed: three bays, one dilemma each, colours repeated on the glass label strip.
+    if (!CL.matcap) { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const x = cv.getContext('2d'), gr = x.createRadialGradient(46, 40, 4, 64, 64, 70); gr.addColorStop(0, '#ffffff'); gr.addColorStop(.35, '#e9e2ef'); gr.addColorStop(.8, '#8f8299'); gr.addColorStop(1, '#4b4152'); x.fillStyle = gr; x.fillRect(0, 0, 128, 128); CL.matcap = new T.CanvasTexture(cv); CL.matcap.colorSpace = T.SRGBColorSpace; }
+    const caps = new T.InstancedMesh(new T.SphereGeometry(.07, 14, 10), new T.MeshMatcapMaterial({ matcap: CL.matcap }), 81); CL.caps = caps; g.add(caps); caps.position.y = CL.capY = 1.36;   // the bed sits on the cabinet floor plate (top at 1.07)
     const m = new T.Matrix4(); let k = 0;
     for (let layer = 0; layer < 3; layer++) for (let row = 0; row < 3; row++) for (let col = 0; col < 9; col++) {
-      const v = V3((col - 4) * .142 + (layer % 2) * .03, .43 - .84 + .19 + layer * .12, (row - 1) * .28); CL.capPos.push({ v, zone: Math.floor(col / 3) });
+      const v = V3((col - 4) * .142 + (layer % 2) * .03, .43 - .84 + .19 + layer * .12, (row - 1) * .28); CL.capPos.push({ v, zone: Math.floor(col / 3), id: 'cap_' + k, i: k });
       m.makeTranslation(v.x, v.y, v.z); caps.setMatrixAt(k, m); caps.setColorAt(k, new T.Color(DILEMMAS[Math.floor(col / 3)].color)); k++;
     }
     caps.instanceMatrix.setUsage(T.DynamicDrawUsage);
     for (let z = 0; z < 3; z++) { const strip = solid(g, .44, .05, .02, (z - 1) * .43, 1.08, .79, c.std(DILEMMAS[z].color, { emissive: DILEMMAS[z].color, emissiveIntensity: .8 })); strip.name = 'bay_' + z; }
-    // Chute at the front-left with a delivery hatch below.
-    solid(g, .34, .04, .34, -.55, 1.07, .45, c.MAT.alu); CL.chute = V3(-.55, 1.1, .45);
-    const claw = new T.Group(); claw.userData.dynamic = true; g.add(claw); claw.position.set(0, 2.2, 0); CL.claw = claw;
-    tube(claw, .018, .24, 0, .11, 0); c.mesh(c.cylGeo(.06, .04, .07, 16), c.MAT.metal, claw, 0, -.02, 0);
-    for (let i = 0; i < 3; i++) { const piv = new T.Group(); piv.rotation.y = i * Math.PI * 2 / 3; claw.add(piv); const arm = new T.Group(); arm.position.set(.04, -.04, 0); piv.add(arm); bar(arm, V3(0, 0, 0), V3(.1, -.16, 0), .013); CL.prongs.push(arm); }
+    // Chute (front-left) with a see-through drop tube to the delivery hatch.
+    solid(g, .34, .04, .34, -.55, 1.07, .45, c.MAT.alu); c.mesh(new T.CylinderGeometry(.1, .1, .3, 16, 1, true), glass, g, -.55, .92, .45);
+    solid(g, .36, .22, .14, -.55, .67, .83, c.MAT.black); solid(g, .32, .03, .2, -.55, .54, 1.0, c.MAT.alu); CL.chute = V3(-.55, 1.1, .45); CL.tray = V3(-.55, .62, 1.0);   // hatch opens onto a tray in front, at hand height
+    const claw = new T.Group(); claw.userData.dynamic = true; g.add(claw); claw.position.set(CL.x, CL.y, CL.z); CL.claw = claw;
+    const chrome = new T.MeshMatcapMaterial({ matcap: CL.matcap, color: '#d9d4de' }); CL.cable = tube(claw, .008, 1, 0, .5, 0, c.MAT.black); c.mesh(c.cylGeo(.06, .04, .07, 16), chrome, claw, 0, -.02, 0);
+    for (let i = 0; i < 3; i++) { const piv = new T.Group(); piv.rotation.y = i * Math.PI * 2 / 3; claw.add(piv); const arm = new T.Group(); arm.position.set(.04, -.04, 0); piv.add(arm); bar(arm, V3(0, 0, 0), V3(.1, -.16, 0), .013, chrome); bar(arm, V3(.1, -.16, 0), V3(.06, -.24, 0), .011, chrome); CL.prongs.push(arm); }
+    // Control ledge: joystick (drag it), DROP button, arrow pad for trigger-only and keyboard users.
     solid(g, .64, .24, .05, 0, .52, .819, c.MAT.black); solid(g, .7, .05, .12, 0, .39, .85, c.MAT.alu);
-    tube(g, .025, .16, -.41, 1.14, .64); c.mesh(new T.SphereGeometry(.062, 12, 8), c.MAT.cream, g, -.41, 1.23, .64);
-    const button = tube(g, .083, .028, .42, 1.1, .64, c.MAT.bulb);
-    for (const o of [button, face]) c.setInteractable(o, { cue: () => 'Play Collab Claw', onClick: () => open('collab'), reach: 4.5, outline: o === button });
+    const stick = new T.Group(); stick.position.set(-.41, 1.08, .87); stick.userData.dynamic = true; g.add(stick); CL.stick = stick;
+    tube(stick, .02, .16, 0, .08, 0, c.MAT.black); const knob = c.mesh(new T.SphereGeometry(.07, 16, 12), c.std('#e94b8a', { roughness: .4 }), stick, 0, .17, 0);
+    c.setInteractable(knob, { cue: () => clawBusy() ? clawBusyCue() : 'Hold and drag to steer the claw', enabled: () => !c.S.ui.modal || c.S.ui.modal === 'activity', reach: 2.6, state: () => clawBusy() ? 'busy' : 'idle', busyCue: clawBusyCue, onClick: () => c.toast('Hold the joystick and drag to steer, or use the arrows.'), drag: stickDrag() });
+    const button = tube(g, .083, .05, .42, 1.1, .87, c.std('#ff4d6d', { emissive: '#ff4d6d', emissiveIntensity: .7, roughness: .35 })); button.userData.dynamic = true; CL.button = button;
+    c.setInteractable(button, { cue: () => clawBusy() ? clawBusyCue() : 'DROP the claw', onClick: () => clawDrop(), reach: 2.6, state: () => clawBusy() ? 'busy' : 'idle', busyCue: clawBusyCue, outline: true });
+    CL.pad = new c.CanvasScreen({ name: 'claw_pad', w: .36, h: .2, ppm: 900, draw: drawPad, cue: () => 'Claw controls' }); CL.pad.mesh.position.set(.02, 1.085, .87); CL.pad.mesh.rotation.x = -1.2; g.add(CL.pad.mesh);
+    c.setInteractable(face, { cue: () => 'Step up to the Collab Claw', onClick: () => standAtClaw(), enabled: () => Math.hypot(c.player.x - p.x, c.player.z - (p.z + 1.5)) > 1.2, reach: 4.5, outline: false });
     sign(g, 'COLLAB CLAW', 1.45, 2.68, .86, () => open('collab'), 0, 'DILEMMA CARDS · NOT SAMPLES'); plaque(g, 'collab', 2, 0);
     c.colBox(p.x - .84, p.z - .84, p.x + .84, p.z + .89, 'collabCabinet'); c.colCircle(p.x + 2, p.z, .18, 'ridePlaque');
+    // The capsule in the hatch, and the card that rises out of the machine.
+    CL.prizeMesh = c.mesh(new T.SphereGeometry(.07, 16, 12), new T.MeshMatcapMaterial({ matcap: CL.matcap }), g, CL.tray.x, CL.tray.y, CL.tray.z); CL.prizeMesh.visible = false; CL.prizeMesh.userData.dynamic = true;
+    c.setInteractable(CL.prizeMesh, { cue: () => 'Collect your capsule', onClick: () => collectPrize(), enabled: () => CL.state === 'tray', reach: 2.8, drag: { start: () => { if (CL.state !== 'tray') return false; collectPrize(); return true; } } });
+    CL.card = new c.CanvasScreen({ name: 'claw_card', w: .7, h: .46, ppm: 980, draw: drawCard, cue: () => 'Dilemma card' }); CL.card.mesh.position.set(0, 1.42, .99); CL.card.mesh.visible = false; g.add(CL.card.mesh);
     c.TRAVEL.collab = { x: RIDES.collab.arrive.x, z: RIDES.collab.arrive.z, yaw: 0 };
+    clawStrip();
   }
-  const tween = (ms) => new Promise(r => setTimeout(r, reduced() ? 30 : ms));
-  async function animate(fn, ms) { const t0 = performance.now(), d = reduced() ? 30 : ms; return new Promise(res => { const step = () => { const k = Math.min(1, (performance.now() - t0) / d); fn(k * k * (3 - 2 * k)); if (k < 1) requestAnimationFrame(step); else res(); }; step(); }); }
-  async function clawDrop() {
-    if (CL.busy) return; CL.busy = true;
-    const btn = $('collabDrop'), slider = $('collabPosition'), arm = $('collabArm'); btn.disabled = slider.disabled = true; $('collabResult').textContent = 'Claw dropping…';
-    const zone = zoneOfX(CL.x), tx = (CL.x - 50) / 60;
-    try {
-      // Choose the top capsule nearest the claw inside the selected bay.
-      let best = -1, bd = 1e9; CL.capPos.forEach((cp, i) => { if (cp.zone !== zone || cp.taken) return; const d = Math.abs(cp.v.x - tx) + Math.abs(cp.v.z) * .5 - cp.v.y * 2; if (d < bd) { bd = d; best = i; } });
-      const cap = CL.capPos[best], m = new c.THREE.Matrix4();
-      await animate(k => { CL.claw.position.x = c.THREE.MathUtils.lerp(CL.claw.position.x, cap.v.x, k); CL.claw.position.z = cap.v.z * k; }, 350);
-      arm.classList.add('descend'); c.Sound.play('select');
-      await animate(k => { CL.claw.position.y = 2.2 - (2.2 - (cap.v.y + .84 + .2)) * k; }, 700);
-      await animate(k => CL.prongs.forEach(p => { p.rotation.z = -.55 * k; }), 260);
-      cap.taken = true; m.makeScale(0, 0, 0); CL.caps.setMatrixAt(best, m); CL.caps.instanceMatrix.needsUpdate = true;
-      const held = c.mesh(new c.THREE.SphereGeometry(.07, 14, 10), c.std(DILEMMAS[zone].color, { roughness: .3 }), CL.claw, 0, -.2, 0); CL.held = held;
-      arm.classList.remove('descend'); $('rideBody').querySelectorAll('.collab-ball').forEach(el => { if (+el.dataset.zone === zone && !el.classList.contains('caught') && !CL._domPicked) { el.classList.add('caught'); CL._domPicked = el; } });
-      await animate(k => { CL.claw.position.y = (cap.v.y + .84 + .2) + (2.2 - (cap.v.y + .84 + .2)) * k; }, 650);
-      const sx = CL.claw.position.x, sz = CL.claw.position.z; arm.style.left = '6%';
-      await animate(k => { CL.claw.position.x = sx + (CL.chute.x - sx) * k; CL.claw.position.z = sz + (CL.chute.z - sz) * k; }, 650);
-      await animate(k => CL.prongs.forEach(p => { p.rotation.z = -.55 * (1 - k); }), 220);
-      CL.claw.remove(held); CL.g.add(held); held.position.set(CL.chute.x, 1.9, CL.chute.z);
-      await animate(k => { held.position.y = 1.9 - (1.9 - .55) * k; held.position.z = CL.chute.z + (.86 - CL.chute.z) * Math.max(0, k - .6) / .4; }, 520);
-      c.Sound.play('stamp'); if (CL._domPicked) CL._domPicked.classList.add('delivered');
-      const d = DILEMMAS[zone];
-      $('collabResult').innerHTML = '<p class="claw-prize"><i style="background:' + d.color + '"></i><b>' + d.name + ' dilemma card</b> · from the ' + ['left', 'middle', 'right'][zone] + ' bay. A dilemma card is a decision to make, not a sample.</p><h3>' + d.q + '</h3><div class="btnrow"><button class="btn" data-decision="0">' + d.a + '</button><button class="btn" data-decision="1">' + d.b + '</button></div>';
-      $('collabResult').querySelectorAll('[data-decision]').forEach(b => b.onclick = () => { const pick = +b.dataset.decision ? d.b : d.a; note('collab', 'Collab Claw · ' + d.name + ' dilemma card: ' + pick + '. ' + d.why); $('collabResult').innerHTML = '<p class="claw-prize"><i style="background:' + d.color + '"></i><b>' + d.name + '</b> · ' + pick + '</p><p>' + d.why + ' Dilemma card saved in your Field Notes.</p>'; c.Sound.play('stamp'); });
-      setTimeout(() => { held.removeFromParent(); const mm = new c.THREE.Matrix4().makeTranslation(cap.v.x, cap.v.y, cap.v.z); CL.caps.setMatrixAt(best, mm); CL.caps.instanceMatrix.needsUpdate = true; cap.taken = false; }, 6000);
-    } finally {
-      await animate(k => { CL.claw.position.x = CL.chute.x + (tx - CL.chute.x) * k; CL.claw.position.z = CL.chute.z * (1 - k); }, 400);
-      CL.busy = false; CL._domPicked = null; btn.disabled = slider.disabled = false; arm.style.left = CL.x + '%';
+  function lookAtLocal(v) {   // guide the eyes (2D only) to a point on the cabinet when the visitor is standing at it
+    if (isXR()) return; const p = CL.p, wx = p.x + v.x, wz = p.z + v.z, dx = wx - c.player.x, dz = wz - c.player.z, d = Math.hypot(dx, dz); if (d > 2.8) return;
+    const eye = (c.ground ? c.ground(c.player.x, c.player.z) : 0) + (c.player.eye || 1.6); c.player.yaw = Math.atan2(-dx, -dz); c.player.pitch = Math.max(-1.05, Math.atan2(v.y - eye, d)); c.applyRig?.(1);
+  }
+  function standAtClaw() { if (isXR()) return; const p = CL.p; c.player.x = p.x; c.player.z = p.z + 1.6; c.player.yaw = 0; c.player.pitch = -.3; c.applyRig?.(1); }
+  function stickDrag() {
+    let x0 = 0, y0 = 0, p0 = null;
+    return {
+      start(ev) { if (clawBusy()) { c.toast(clawBusyCue()); return false; } x0 = ev.x; y0 = ev.y; p0 = ev.ctrl ? ev.ctrl.getWorldPosition(V3()) : null; CL.stickGrab = ev.src; return true; },
+      move(ev) {
+        if (clawBusy()) { CL.input.x = CL.input.z = 0; return; }
+        if (ev.src === 'xr' && ev.ctrl && p0) { const q = ev.ctrl.getWorldPosition(V3()).sub(p0); const yaw = -(CL.g.rotation.y || 0); CL.input.x = Math.max(-1, Math.min(1, q.x / .09)); CL.input.z = Math.max(-1, Math.min(1, q.z / .09)); return; }
+        if (ev.x < 0) { CL.input.x = CL.input.z = 0; return; }
+        CL.input.x = Math.max(-1, Math.min(1, (ev.x - x0) / 60)); CL.input.z = Math.max(-1, Math.min(1, (ev.y - y0) / 60));   // screen up = away from you
+      },
+      end() { CL.input.x = CL.input.z = 0; CL.stickGrab = null; },
+    };
+  }
+  function drawPad(ctx, W, H, s) {
+    ctx.fillStyle = '#17121d'; ctx.fillRect(0, 0, W, H); const b = 72, cx = W * .34, cy = H / 2, busy = clawBusy();
+    const step = (dx, dz) => () => { if (clawBusy()) { c.toast(clawBusyCue()); return; } CL.nudge = { x: dx * .12, z: dz * .12, t: .3 }; };
+    c.uiBtn(ctx, s, 'l', cx - b * 1.5, cy - b / 2, b, b, '◀', { onClick: step(-1, 0), kind: 'ghost', disabled: busy, cue: 'Claw left' });
+    c.uiBtn(ctx, s, 'r', cx + b * .5, cy - b / 2, b, b, '▶', { onClick: step(1, 0), kind: 'ghost', disabled: busy, cue: 'Claw right' });
+    c.uiBtn(ctx, s, 'u', cx - b / 2, cy - b * 1.02, b, b * .92, '▲', { onClick: step(0, -1), kind: 'ghost', disabled: busy, cue: 'Claw back' });
+    c.uiBtn(ctx, s, 'd', cx - b / 2, cy + b * .1, b, b * .92, '▼', { onClick: step(0, 1), kind: 'ghost', disabled: busy, cue: 'Claw forward' });
+    c.uiBtn(ctx, s, 'drop', W * .64, cy - b * .7, W * .32, b * 1.4, 'DROP', { onClick: () => clawDrop(), kind: 'bad', disabled: busy, cue: 'Drop the claw' });
+  }
+  function clawStrip() {
+    if ($('clawStrip')) return; const el = document.createElement('div'); el.id = 'clawStrip'; el.className = 'claw-strip hidden'; el.setAttribute('role', 'group'); el.setAttribute('aria-label', 'Collab Claw controls');
+    el.innerHTML = '<button type="button" data-d="-1,0" aria-label="Claw left">◀</button><button type="button" data-d="0,-1" aria-label="Claw back">▲</button><button type="button" data-d="0,1" aria-label="Claw forward">▼</button><button type="button" data-d="1,0" aria-label="Claw right">▶</button><button type="button" class="drop" aria-label="Drop the claw">DROP</button><small id="clawStripMsg" role="status"></small>';
+    document.body.append(el);
+    el.querySelectorAll('[data-d]').forEach(b => { const [dx, dz] = b.dataset.d.split(',').map(Number); const on = e => { e.preventDefault(); if (clawBusy()) { c.toast(clawBusyCue()); return; } CL.input.x = dx; CL.input.z = dz; b.setPointerCapture?.(e.pointerId); }; const off = () => { CL.input.x = CL.input.z = 0; }; b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('lostpointercapture', off); });
+    el.querySelector('.drop').onclick = () => clawDrop();
+  }
+  function clawDrop() {
+    if (clawBusy()) { c.toast(clawBusyCue()); return false; }
+    CL.input.x = CL.input.z = 0; CL.state = 'drop'; CL.t = 0; c.Sound.play('select'); c.XRIO?.pulse?.(.3, 30); CL.msg = 'Claw dropping…'; syncStrip(); return true;
+  }
+  function capUnder() {
+    // The exact capsule under the open prongs: within reach horizontally, the highest one wins.
+    let best = null; for (const cp of CL.capPos) { if (cp.taken) continue; const d = Math.hypot(cp.v.x - CL.x, cp.v.z - CL.z); if (d < .095 && (!best || cp.v.y > best.v.y)) best = cp; } return best;
+  }
+  function bedTopUnder() { let y = -.29; for (const cp of CL.capPos) { if (cp.taken) continue; if (Math.hypot(cp.v.x - CL.x, cp.v.z - CL.z) < .12) y = Math.max(y, cp.v.y); } return y + CL.capY + .27; }
+  function setCap(cp, visible) { const m = new c.THREE.Matrix4(); if (visible) m.makeTranslation(cp.v.x, cp.v.y, cp.v.z); else m.makeScale(0, 0, 0); CL.caps.setMatrixAt(cp.i, m); CL.caps.instanceMatrix.needsUpdate = true; }
+  function collectPrize() {
+    if (CL.state !== 'tray' || !CL.prize) return; CL.state = 'card'; CL.prizeMesh.visible = false; CL.cardT = 0; CL.card.mesh.visible = true; CL.card.invalidate(); c.Sound.play('stamp'); c.XRIO?.pulse?.(.4, 40);
+    lookAtLocal(V3(0, 1.42, .99));
+    syncStrip();
+  }
+  function answer(choice) {
+    const pz = CL.prize; if (!pz || pz.choice != null) return; const d = DILEMMAS[pz.zone], id = DIL_IDS[pz.zone]; pz.choice = choice;
+    const pick = choice ? d.b : d.a;
+    if (!CL.answered[id]) note('collab', 'Collab Claw · ' + d.name + ' dilemma card: ' + pick + '. ' + d.why);
+    CL.answered[id] = choice; try { sessionStorage.setItem('otf_claw_v5', JSON.stringify(CL.answered)); } catch (e) { /* ignore */ }
+    c.Sound.play('select'); CL.card.invalidate();
+  }
+  function finishCard() {
+    const pz = CL.prize; if (!pz) return; CL.card.mesh.visible = false; CL.prize = null; CL.state = 'idle'; CL.msg = '';
+    setTimeout(() => { pz.cap.taken = false; setCap(pz.cap, true); }, 4000);   // the capsule is restocked in its own slot
+    syncStrip();
+  }
+  function drawCard(ctx, W, H, s) {
+    const pz = CL.prize; ctx.fillStyle = '#fbf6f1'; c.rrect(ctx, 0, 0, W, H, 26); ctx.fill(); if (!pz) return; const d = DILEMMAS[pz.zone];
+    ctx.fillStyle = d.color; c.rrect(ctx, 0, 0, W, 70, 26); ctx.fill(); ctx.fillRect(0, 40, W, 30);
+    c.txt(ctx, d.name + ' · dilemma card', 30, 46, 30, { w: 800, color: '#ffffff', maxW: W - 60 });
+    c.txt(ctx, '', 0, 0, 27, { w: 600 }); const q = c.wrapLines(ctx, d.q, W - 60); q.slice(0, 3).forEach((l, i) => c.txt(ctx, l, 30, 118 + i * 34, 27, { w: 600, color: '#1b1522', maxW: W - 60 }));
+    if (pz.choice == null) {
+      const bw = (W - 60 - 16) / 2;
+      c.uiBtn(ctx, s, 'a', 30, H - 150, bw, 110, d.a, { onClick: () => answer(0), kind: 'primary', size: 23, cue: d.a });
+      c.uiBtn(ctx, s, 'b', 30 + bw + 16, H - 150, bw, 110, d.b, { onClick: () => answer(1), kind: 'primary', size: 23, cue: d.b });
+    } else {
+      c.txt(ctx, '✓ ' + (pz.choice ? d.b : d.a), 30, H - 196, 25, { w: 700, color: '#1F8A5B', maxW: W - 60 });
+      c.txt(ctx, '', 0, 0, 22, { w: 500 }); c.wrapLines(ctx, d.why, W - 60).slice(0, 2).forEach((l, i) => c.txt(ctx, l, 30, H - 160 + i * 28, 22, { w: 500, color: '#3a3142', maxW: W - 60 }));
+      c.txt(ctx, 'Saved to your passport', 30, H - 42, 20, { w: 600, color: '#7a6d84' });
+      c.uiBtn(ctx, s, 'done', W - 200, H - 82, 170, 62, 'Done', { onClick: () => finishCard(), kind: 'ghost', cue: 'Close the card' });
     }
+  }
+  function syncStrip() {
+    const el = $('clawStrip'); if (!el) return; const p = CL.p;
+    const near = !isXR() && (!c.S.ui.modal) && Math.hypot(c.player.x - p.x, c.player.z - (p.z + 1.3)) < 1.9;
+    el.classList.toggle('hidden', !near); const busy = clawBusy();
+    el.querySelectorAll('button').forEach(b => { b.disabled = busy; }); const m = $('clawStripMsg'); if (m) m.textContent = busy ? clawBusyCue() : 'Steer, then DROP';
+    CL.pad?.invalidate();
+  }
+  let clawSyncT = 0;
+  function clawStep(dt) {
+    if (!CL.g) return; const p = CL.p, near = Math.hypot(c.player.x - p.x, c.player.z - p.z) < 18 || isXR();
+    clawSyncT -= dt; if (clawSyncT <= 0) { clawSyncT = .25; syncStrip(); }
+    if (!near && CL.state === 'idle') return;
+    const lerpTo = (a, b, sp) => { const d = b - a, st = sp * dt; return Math.abs(d) <= st ? b : a + Math.sign(d) * st; };
+    switch (CL.state) {
+      case 'idle': {
+        let ix = CL.input.x, iz = CL.input.z;
+        if (CL.nudge) { ix = Math.sign(CL.nudge.x); iz = Math.sign(CL.nudge.z); CL.nudge.t -= dt; if (CL.nudge.t <= 0) CL.nudge = null; }
+        if (ix || iz) { CL.x = Math.max(CLB.x0, Math.min(CLB.x1, CL.x + ix * .42 * dt)); CL.z = Math.max(CLB.z0, Math.min(CLB.z1, CL.z + iz * .42 * dt)); if ((CL.tickT = (CL.tickT || 0) - dt) <= 0) { CL.tickT = .18; c.Sound.play('beep'); } }
+        CL.stick.rotation.z = -ix * .35; CL.stick.rotation.x = iz * .35; break;
+      }
+      case 'drop': { CL.stick.rotation.set(0, 0, 0); const ty = bedTopUnder(); CL.y = lerpTo(CL.y, ty, .9); if (CL.y === ty) { CL.state = 'grab'; CL.t = 0; } break; }
+      case 'grab': {
+        CL.t += dt; const k = Math.min(1, CL.t / .3); CL.prongs.forEach(a => { a.rotation.z = -.55 * k; });
+        if (k >= 1) { const cp = capUnder(); if (cp) { cp.taken = true; setCap(cp, false); CL.held = c.mesh(new c.THREE.SphereGeometry(.07, 14, 10), new c.THREE.MeshMatcapMaterial({ matcap: CL.matcap, color: DILEMMAS[cp.zone].color }), CL.claw, 0, -.22, 0); CL.heldCap = cp; c.Sound.play('clank'); } CL.state = 'lift'; }
+        break;
+      }
+      case 'lift': {
+        CL.y = lerpTo(CL.y, CL_TOP, .7);
+        // A capsule held at the very edge of the prongs can slip on the way up (honest physics, not a rigged machine).
+        if (CL.held && CL.heldCap && !CL.slipChecked) { CL.slipChecked = true; const off = Math.hypot(CL.heldCap.v.x - CL.x, CL.heldCap.v.z - CL.z); if (off > .075) { CL.slip = true; } }
+        if (CL.slip && CL.y > 1.7 && CL.held) { CL.held.removeFromParent(); CL.held = null; CL.heldCap.taken = false; setCap(CL.heldCap, true); CL.heldCap = null; CL.slip = false; c.toast('It slipped out of the prongs — centre the claw over a capsule and try again.'); }
+        if (CL.y === CL_TOP) CL.state = 'travel'; break;
+      }
+      case 'travel': { CL.x = lerpTo(CL.x, CL_HOME.x, .5); CL.z = lerpTo(CL.z, CL_HOME.z, .5); if (CL.x === CL_HOME.x && CL.z === CL_HOME.z) { CL.state = 'release'; CL.t = 0; } break; }
+      case 'release': {
+        CL.t += dt; const k = Math.min(1, CL.t / .22); CL.prongs.forEach(a => { a.rotation.z = -.55 * (1 - k); });
+        if (k >= 1) {
+          CL.slipChecked = false;
+          if (CL.held) { CL.held.removeFromParent(); CL.held = null; const cp = CL.heldCap; CL.heldCap = null; CL.prize = { cap: cp, zone: cp.zone, id: DIL_IDS[cp.zone], choice: null }; CL.prizeMesh.material.color.set(DILEMMAS[cp.zone].color); CL.prizeMesh.position.set(CL.chute.x, 1.0, CL.chute.z); CL.prizeMesh.visible = true; CL.state = 'chute'; CL.t = 0; c.Sound.play('whoosh'); }
+          else { CL.state = 'idle'; CL.msg = 'Missed — the claw came up empty. Centre it over a capsule and try again.'; c.toast(CL.msg); }
+        }
+        break;
+      }
+      case 'chute': {
+        CL.t += dt; const k = Math.min(1, CL.t / .7), pm = CL.prizeMesh.position;
+        pm.y = 1.0 - (1.0 - CL.tray.y) * Math.min(1, k * 1.4); pm.z = CL.chute.z + (CL.tray.z - CL.chute.z) * Math.max(0, (k - .6) / .4);
+        if (k >= 1) { CL.state = 'tray'; CL.msg = ''; c.Sound.play('stamp'); c.toast('Your capsule is in the hatch — collect it.', 'ok'); lookAtLocal(CL.tray); }
+        break;
+      }
+      case 'card': { CL.cardT = Math.min(1, (CL.cardT || 0) + dt / .5); CL.card.mesh.position.y = .95 + .5 * (1 - Math.pow(1 - CL.cardT, 3)); if (isXR()) CL.card.mesh.lookAt(c.renderer.xr.getCamera().getWorldPosition(V3()).sub(CL.g.position)); else CL.card.mesh.rotation.set(-.12, 0, 0); break; }
+      default: break;
+    }
+    CL.claw.position.set(CL.x, CL.y, CL.z); CL.bridge.position.z = CL.z;
+    CL.cable.scale.y = Math.max(.05, CL_TOP + .25 - CL.y); CL.cable.position.y = CL.cable.scale.y / 2;
   }
 
   /* ======================= dialogs ======================= */
@@ -607,8 +733,8 @@
     const el = document.createElement('div'); el.id = 'dlgRide'; el.className = 'modal hidden';
     el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'rideTitle');
     el.innerHTML = '<div class="card ride-card"><button class="x" aria-label="Close ride">×</button><img id="rideArt" alt=""><p class="social-kicker">CREATOR NIGHT · PLAY WITH PERSPECTIVE</p><h2 id="rideTitle"></h2><div id="rideBody"></div></div>';
-    document.body.append(el); el.querySelector('.x').onclick = () => { if (!CL.busy) c.closeModal('dlgRide'); };
-    el.addEventListener('click', e => { if (e.target === el && !CL.busy) c.closeModal('dlgRide'); });
+    document.body.append(el); el.querySelector('.x').onclick = () => c.closeModal('dlgRide');
+    el.addEventListener('click', e => { if (e.target === el) c.closeModal('dlgRide'); });
     const hud = document.createElement('div'); hud.id = 'rideHUD'; hud.className = 'hidden';
     hud.innerHTML = '<p id="rideCaption" role="status"></p><button class="btn" id="exitRide">Exit ride · Esc</button>'; document.body.append(hud); $('exitRide').onclick = () => stop();
     const launch = document.createElement('button'); launch.id = 'rideLaunch'; launch.className = 'btn pri hidden'; document.body.append(launch);
@@ -617,15 +743,17 @@
   }
   function stillToggle(id) { return '<label class="toggle"><input type="checkbox" id="rideStill" ' + (reduced() ? 'checked' : '') + '>' + (id === 'coaster' ? 'Stationary view: watch from the crest platform without motion.' : 'Stationary view: watch the drop from the platform without motion.') + '</label>'; }
   function open(id) {
-    if (CL.busy || !RIDES[id]) return;
+    if (!RIDES[id]) return;
     stop(); lastFocus = document.activeElement; c.openModal('dlgRide');
     $('rideTitle').textContent = RIDES[id].label; $('rideArt').src = 'assets/rides/' + RIDES[id].file + '.webp';
     const body = $('rideBody');
     if (id === 'collab') {
-      body.innerHTML = '<p>Three capsule bays, three dilemmas. Move the claw over a bay, drop it, and decide what you would do. You win a <b>dilemma card</b>, not a free sample.</p><div class="collab-game" data-xr-skip aria-hidden="true"><div class="collab-rail"></div><div id="collabArm"><i></i></div>' + Array.from({ length: 9 }, (_, i) => '<span class="collab-ball" data-zone="' + Math.floor(i / 3) + '" style="left:' + (8 + i * 10) + '%;--ball:' + DILEMMAS[Math.floor(i / 3)].color + '"></span>').join('') + '<div class="collab-hatch">PRIZE HATCH</div></div><div class="claw-key">' + DILEMMAS.map(d => '<span><i style="background:' + d.color + '"></i>' + d.name + '</span>').join('') + '</div><label>Claw position<input id="collabPosition" type="range" min="10" max="90" value="' + CL.x + '"></label><button class="btn pri" id="collabDrop">Drop claw</button><div id="collabResult" role="status"></div>';
-      const sync = () => { $('collabArm').style.left = CL.x + '%'; CL.claw.position.x = (CL.x - 50) / 60; $('collabPosition').setAttribute('aria-valuetext', DILEMMAS[zoneOfX(CL.x)].name + ' bay'); };
-      $('collabPosition').oninput = e => { CL.x = +e.target.value; sync(); }; sync();
-      $('collabDrop').onclick = clawDrop;
+      const answered = Object.keys(CL.answered).length;
+      body.innerHTML = '<p>Three capsule bays, three dilemmas a creator meets with brands. Steer the claw with the joystick, press <b>DROP</b>, and it grabs the capsule really under it. The capsule rolls into the hatch; its <b>dilemma card</b> rises out of the machine. You win a decision to make, not a free sample.</p>'
+        + '<p class="ride-note">Mouse or touch: hold the joystick and drag, or use the arrows on the cabinet or the strip at the bottom. Quest: squeeze the joystick and move your hand, or point and trigger the arrows; trigger DROP.</p>'
+        + '<p>' + (answered ? answered + ' of 3 dilemma cards answered.' : 'No cards answered yet.') + (CL.state === 'tray' ? ' A capsule is waiting in the hatch.' : '') + '</p><div class="btnrow"><button class="btn pri" id="clawGo">Step up to the cabinet</button></div>';
+      $('clawGo').onclick = () => { c.closeModal('dlgRide'); standAtClaw(); };
+      if (!isXR()) $('clawGo').focus();
     } else if (id === 'fall') {
       body.innerHTML = '<p>Pick the claim you would put your name behind. You are harnessed into the seat, hoisted, and dropped on two bungee cords. Well-supported claims ride stiff cords; thin claims stretch all the way down to the foam.</p><div class="ride-options">' + claims.slice(0, 3).map((v, i) => '<button class="btn" data-claim="' + i + '" aria-pressed="' + (i === (FA.choice || 0)) + '">' + v.text + '</button>').join('') + '</div>' + stillToggle('fall') + '<button class="btn pri" id="startFall">Take the Trust Fall</button>';
       body.querySelectorAll('[data-claim]').forEach(b => b.onclick = () => { FA.choice = +b.dataset.claim; body.querySelectorAll('[data-claim]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); });
@@ -771,13 +899,13 @@
   }
   function update(dt) {
     if (!c) return; clock += dt;
-    updateCoaster(dt); updateFall(dt); pitStep(dt);
+    updateCoaster(dt); updateFall(dt); pitStep(dt); clawStep(dt);
     if (active?.id === 'fireworks') { active.t += dt; if (active.t >= 33) stop(); }
     $('panelActions').classList.toggle('hidden', (Math.abs(c.player.x) > 7 || c.player.z > -16.8 || c.player.z < -25.5) || !c.S.started || !!c.S.ui.modal || !!active);
     // One launch button, owned by whichever boarding region the visitor stands in.
     const near = c.S.started && !active && !c.S.ui.modal ? regionAt(c.player.x, c.player.z) : null;
     document.body.classList.toggle('nearRide', !!near);
-    const launch = $('rideLaunch'); launch.classList.toggle('hidden', !near || !!PIT.held);
+    const launch = $('rideLaunch'); launch.classList.toggle('hidden', !near || !!PIT.held || (near === 'collab' && !$('clawStrip')?.classList.contains('hidden')));   // the claw strip replaces the pill at the cabinet
     if (near) { const key = near + c.S.lang; if (launch.dataset.key !== key) { launch.dataset.key = key; launch.dataset.ride = near; launch.textContent = c.L(RIDES[near].launch); } }
     // Ambient visitors walk around the pit rim, except the two players inside.
     for (const person of Object.values(c.people)) {
@@ -846,6 +974,6 @@
     regionAt, regions: () => Object.fromEntries(Object.entries(RIDES).map(([k, r]) => [k, { region: r.region, arrive: r.arrive }])),
     get active() { return active; },
     debug: () => ({ coasterLength: +CO.L.toFixed(1), rideSeconds: CO.table ? +CO.table.T.toFixed(1) : 0, clearance: CO.clearance, holding: !!PIT.held, fall: FA.phase, score: PIT.score.slice(), dunk: { mode: PIT.mode, sorted: PIT.balls.filter(b => b.sorted).length, firstTry: PIT.firstTry, attempts: PIT.attempts, done: PIT.done, next: PIT.next, states: PIT.balls.map(b => b.state) } }),
-    _pit: PIT, _co: CO, _fa: FA,
+    _pit: PIT, _co: CO, _fa: FA, _claw: CL, clawDrop, clawState: () => ({ state: CL.state, x: +CL.x.toFixed(3), z: +CL.z.toFixed(3), y: +CL.y.toFixed(3), prize: CL.prize && { id: CL.prize.id, cap: CL.prize.cap.id, choice: CL.prize.choice }, answered: Object.assign({}, CL.answered), msg: CL.msg }),
   };
 })();
