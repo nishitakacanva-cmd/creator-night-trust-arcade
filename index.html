@@ -3696,7 +3696,7 @@ function updateGames(dt) {
 const MODALS = ['dlgName','dlgBag','dlgPanel','dlgPass', 'dlgMap', 'dlgPhoto', 'dlgHelp', 'dlgEnd', 'dlgStudio', 'dlgTrustWall', 'dlgMarket', 'dlgFreebies', 'dlgCaffeine', 'dlgRide'];
 function openModal(id) {
   MODALS.forEach(m => { if (m !== id) $(m)?.classList.add('hidden'); });
-  $(id).classList.remove('hidden'); S.ui.modal = id; player.vx = player.vz = player.scrollV = 0; lookQ.x = lookQ.y = 0; keys.clear(); releasePointer(); applyHover(null); if (window.TrustLabs) window.TrustLabs.renderFieldNotesHook();
+  Manip.cancel(); $(id).classList.remove('hidden'); S.ui.modal = id; player.vx = player.vz = player.scrollV = 0; lookQ.x = lookQ.y = 0; keys.clear(); releasePointer(); applyHover(null); if (window.TrustLabs) window.TrustLabs.renderFieldNotesHook();
   if (id === 'dlgMap') { MapUI.sel = null; drawMapDialog(); } if (id === 'dlgPass') fillPassport(); if (id === 'dlgHelp') fillHelp();
   Sound.play('open');
   logEvent('ui_open', { dialog: id });
@@ -3970,7 +3970,7 @@ function drawMapDialog() {
 }
 let _isTraveling = false;
 async function fastTravel(t) {
-  window.TrustRides?.stop();
+  Manip.cancel(); Held.drop('travel'); window.TrustRides?.stop();
   if (_isTraveling) return; _isTraveling = true;
   try {
     const f = $('fade'); f.style.opacity = '1'; Sound.play('whoosh'); await wait(0.3);
@@ -4092,24 +4092,30 @@ function setupInput() {
   const cv = renderer.domElement;
   document.addEventListener('pointerlockchange', () => { ptr.locked = document.pointerLockElement === cv; updateReticle(); });
   cv.addEventListener('pointerdown', e => {
-    if (!S.started || S.ui.modal || XRS.active || Shot.active) return;
-    if (e.pointerType === 'touch') { touchSeen = true; $('touchUI').classList.remove('hidden'); if (touchSt.lookId === null) { touchSt.lookId = e.pointerId; touchSt.lx = e.clientX; touchSt.ly = e.clientY; touchSt.t0 = performance.now(); touchSt.moved = 0; } return; }
+    if (!S.started || (S.ui.modal && S.ui.modal !== 'activity') || XRS.active || Shot.active) return;
+    if (e.pointerType === 'touch') { touchSeen = true; $('touchUI').classList.remove('hidden'); }
+    // A press on a hand-operated object (ball, joystick, cup, cloche…) belongs to that object until release: no look-drag, no click, no teleport.
+    if (!Manip.cur && (e.pointerType === 'touch' || e.button === 0)) { const res = ptr.locked ? pickCenter() : pickScreen(e.clientX, e.clientY); if (Manip.begin(res, e.pointerType === 'touch' ? 'touch' : 'mouse', e.pointerId, e.clientX, e.clientY)) { try { cv.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } return; } }
+    if (S.ui.modal && e.pointerType !== 'touch' && !ptr.locked) { const used = activate(pickScreen(e.clientX, e.clientY), 'mouse'); if (used) return; }
+    if (e.pointerType === 'touch') { if (touchSt.lookId === null) { touchSt.lookId = e.pointerId; touchSt.lx = e.clientX; touchSt.ly = e.clientY; touchSt.t0 = performance.now(); touchSt.moved = 0; } return; }
     if (e.button !== 0) return;
-    if (ptr.locked) { activate(pickCenter(), 'mouse'); return; }
+    if (ptr.locked) { if (S.ui.modal) return; activate(pickCenter(), 'mouse'); return; }
     ptr.dragging = true; ptr.lastX = e.clientX; ptr.lastY = e.clientY; ptr.moved = 0; try { cv.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
   });
   cv.addEventListener('pointermove', e => {
+    if (Manip.cur && Manip.cur.id === e.pointerId) { Manip.move(e.clientX, e.clientY); return; }
     if (e.pointerType === 'touch') { if (e.pointerId === touchSt.lookId) { const dx = e.clientX - touchSt.lx, dy = e.clientY - touchSt.ly; touchSt.lx = e.clientX; touchSt.ly = e.clientY; touchSt.moved += Math.abs(dx) + Math.abs(dy); if (touchSt.moved > 8) { if (Tour.on && Math.abs(dy) > Math.abs(dx)) Tour.nudge(-dy * 0.06); else lookSmooth(dx, dy, 0.0058); } } return; }
     if (ptr.locked) { if (!S.ui.modal) look(e.movementX || 0, e.movementY || 0, 0.0022); return; }
     ptr.mx = e.clientX; ptr.my = e.clientY;
     if (ptr.dragging) { const dx = e.clientX - ptr.lastX, dy = e.clientY - ptr.lastY; ptr.lastX = e.clientX; ptr.lastY = e.clientY; ptr.moved += Math.abs(dx) + Math.abs(dy); if (ptr.moved > 5) { lookSmooth(dx, dy, 0.0045); $('stage').classList.add('grab'); } }
   });
   cv.addEventListener('pointerup', e => {
+    if (Manip.cur && Manip.cur.id === e.pointerId) { Manip.end(e.clientX, e.clientY, false); return; }
     if (e.pointerType === 'touch') { if (e.pointerId === touchSt.lookId) { touchSt.lookId = null; if (touchSt.moved < 12 && performance.now() - touchSt.t0 < 500) activate(pickScreen(e.clientX, e.clientY), 'touch'); } return; }
     if (!ptr.dragging) return; ptr.dragging = false; $('stage').classList.remove('grab');
     if (ptr.moved <= 5) { const used = activate(pickScreen(e.clientX, e.clientY), 'mouse'); if (!used) requestPointer(); }
   });
-  cv.addEventListener('pointercancel', e => { if (e.pointerId === touchSt.lookId) touchSt.lookId = null; ptr.dragging = false; });
+  cv.addEventListener('pointercancel', e => { if (Manip.cur && Manip.cur.id === e.pointerId) Manip.end(e.clientX, e.clientY, true); if (e.pointerId === touchSt.lookId) touchSt.lookId = null; ptr.dragging = false; });
   cv.addEventListener('pointerleave', () => { if (!ptr.locked && !ptr.dragging) ptr.mx = -1; });
   cv.addEventListener('contextmenu', e => e.preventDefault());
   cv.addEventListener('wheel', e => { if (!S.started || S.ui.modal) return; e.preventDefault(); const d = e.deltaMode === 1 ? e.deltaY * 30 : e.deltaY; if (Tour.on) Tour.nudge(-d * 0.012); else { player.scrollV = clamp(player.scrollV - d * 0.02, -SPEED.scroll, SPEED.scroll); } }, { passive: false });
@@ -4214,7 +4220,9 @@ const Tour = {
 /* ---------- picking (one path for mouse, touch, reticle and controllers) ---------- */
 function visibleChain(o) { while (o) { if (!o.visible) return false; o = o.parent; } return true; }
 let RAY_TARGETS = [];
+const LAST_RAY = { o: new THREE.Vector3(), d: new THREE.Vector3(0, 0, -1) };   // the ray of the most recent pick (what a click or tap pointed at)
 function pick(origin, dir, maxReach = REACH) {
+  LAST_RAY.o.copy(origin); LAST_RAY.d.copy(dir);
   raycaster.set(origin, dir); raycaster.near = 0.02; raycaster.far = Math.max(maxReach + 1.5, 5);
   const hits = raycaster.intersectObjects(RAY_TARGETS, false);
   for (const h of hits) {
@@ -4231,12 +4239,47 @@ function activate(res, source) {
   if (window.TrustRides?.consumeActivate?.(res, source)) { afterInteract(source); return true; }
   if (res && res.data) {
     if (res.tooFar) { toast(T('closer')); return true; }
-    const d = res.data;
+    const d = res.data, now = performance.now();
+    if (d._lastAct && now - d._lastAct < 280) return true;   // one press, one activation (touch + mouse emulation, double taps)
+    d._lastAct = now;
+    if (d.state && d.state() === 'busy') { toast(d.busyCue ? (typeof d.busyCue === 'function' ? d.busyCue() : d.busyCue) : 'One moment…'); return true; }
     if (d.screen) { const b = d.screen.hit(res.uv); if (b) { Sound.play('click'); b.onClick(); afterInteract(source); return true; } }
     if (d.onClick) { d.onClick(res, source); afterInteract(source); return true; }
   }
   return false;
 }
+/* ---------- shared manipulation: one owner per press for mouse, touch and controllers ----------
+   An interactable may declare drag: { start(ev) → false to refuse, move(ev), end(ev) } where ev = { src, ctrl, ray:{o,d}, x, y, moved, held, cancelled }.
+   While a manipulation is active nothing else receives that press (no camera look, no click, no teleport, no menu). */
+const Manip = {
+  cur: null,
+  ray(src, ctrl, x, y) {
+    if (src === 'xr' && ctrl) { const r = controllerRay(ctrl); return { o: r.o, d: r.d }; }
+    if (x >= 0 && !ptr.locked) { _ndc.set((x / window.innerWidth) * 2 - 1, -(y / window.innerHeight) * 2 + 1); raycaster.setFromCamera(_ndc, activeCamera); return { o: raycaster.ray.origin.clone(), d: raycaster.ray.direction.clone() }; }
+    activeCamera.getWorldPosition(_o); activeCamera.getWorldDirection(_d); return { o: _o.clone(), d: _d.clone() };
+  },
+  begin(res, src, id, x = -1, y = -1, ctrl = null) {
+    const d = res && !res.tooFar && res.data; if (!d || !d.drag || this.cur) return false;
+    if (d.enabled && !d.enabled()) return false;
+    const ev = { src, ctrl, ray: this.ray(src, ctrl, x, y), x, y, res, moved: 0, held: 0 };
+    if (d.drag.start(ev) === false) return false;
+    this.cur = { data: d, src, id, ctrl, x0: x, y0: y, t0: performance.now(), moved: 0 }; applyHover(null); Sound.play('click');
+    if (src === 'xr') XRIO.pulse(0.3, 25); return true;
+  },
+  ev(x, y, extra) { const c = this.cur; if (x >= 0 && c.x0 >= 0) c.moved = Math.max(c.moved, Math.hypot(x - c.x0, y - c.y0)); return Object.assign({ src: c.src, ctrl: c.ctrl, ray: this.ray(c.src, c.ctrl, x, y), x, y, moved: c.moved, held: performance.now() - c.t0 }, extra); },
+  move(x = -1, y = -1) { const c = this.cur; if (!c) return; try { c.data.drag.move?.(this.ev(x, y)); } catch (e) { console.warn('[manip] move', e); } },
+  end(x = -1, y = -1, cancelled = false) { const c = this.cur; if (!c) return; const ev = this.ev(x, y, { cancelled }); this.cur = null; try { c.data.drag.end?.(ev); } catch (e) { console.warn('[manip] end', e); } afterInteract(c.src); },
+  cancel() { if (this.cur) this.end(-1, -1, true); },
+  tick() { const c = this.cur; if (!c) return; if (c.src === 'xr' || ptr.locked || c.x0 < 0) this.move(); if (!S.started || (S.ui.modal && S.ui.modal !== 'activity') || Shot.active) this.cancel(); },
+};
+/* One authoritative held object (per visitor, not per input). Travel, rides and XR session changes release it safely. */
+const Held = {
+  cur: null,
+  take(rec) { if (this.cur && this.cur.id !== rec.id) this.drop('swap'); this.cur = rec; return rec; },
+  is(id) { return !!this.cur && this.cur.id === id; },
+  clear(id) { if (this.cur && (!id || this.cur.id === id)) this.cur = null; },   // the owner let go itself (thrown, placed): no release callback
+  drop(reason = 'drop') { const c = this.cur; if (!c) return; this.cur = null; try { c.release && c.release(reason); } catch (e) { console.warn('[held] release', e); } },
+};
 function afterInteract(source) { if (source === 'xr') XRIO.pulse(0.25, 20); updateHUD(); }
 function applyHover(res, target = 'dom') {
   const data = res && !res.tooFar ? res.data : null, btn = data && data.screen ? data.screen.hit(res.uv) : null;
@@ -4250,7 +4293,7 @@ function applyHover(res, target = 'dom') {
 }
 function updateHover() {
   if (XRS.active) return;
-  if (!S.started || S.ui.modal || Shot.active) { applyHover(null); return; }
+  if (!S.started || (S.ui.modal && S.ui.modal !== 'activity') || Shot.active || Manip.cur) { applyHover(null); return; }
   if (ptr.locked || isTouch() || NO_LOCK && ptr.mx < 0) applyHover(pickCenter());
   else if (ptr.mx >= 0 && !ptr.dragging) applyHover(pickScreen(ptr.mx, ptr.my));
   else applyHover(null);
@@ -4300,14 +4343,15 @@ function setupXR() {
 function onXRStart() {
   XRS.active = true; Tour.stop(true); MODALS.forEach(m => closeModal(m, true)); S.ui.modal = null; releasePointer();
   rig.position.set(player.x, groundAt(player.x, player.z), player.z); rig.rotation.set(0, player.yaw, 0); camera.position.set(0, 0, 0); camera.rotation.set(0, 0, 0);
-  applyQuality('low', true); if (!S.started) VRPanel.show('welcome'); else toast(T('tourOff'));
+  Manip.cancel(); Held.drop('xr'); XRS.prevQuality = QUALITY; applyQuality(QUALITY, true);   // same light tier as the page: no shader recompile on entry
+  if (!S.started) VRPanel.show('welcome'); else toast(T('tourOff'));
   logEvent('xr_session_start', {}); updateReticle(); setHint('');
 }
 function onXREnd() {
   XRS.active = false; const xc = renderer.xr.getCamera(); xc.getWorldPosition(_hp);
   const p = { x: Number.isFinite(_hp.x) ? _hp.x : rig.position.x, y: Number.isFinite(_hp.z) ? _hp.z : rig.position.z }; resolveCollisions(p);
   player.x = p.x; player.z = p.y; player.yaw = rig.rotation.y; player.pitch = 0; rig.position.y = 0; camera.position.set(0, player.eye, 0);
-  applyQuality(QUALITY_PARAM || (IS_TOUCH_DEVICE ? 'medium' : 'high'), false); if (AutoQ.on) AutoQ.apply(); VRPanel.hide(); XRS.tele.marker.visible = false; XRS.ctrls.forEach(c => { c.userData.dot.visible = false; });
+  Manip.cancel(); Held.drop('xr'); applyQuality(XRS.prevQuality || QUALITY, false); VRPanel.hide(); XRS.tele.marker.visible = false; XRS.ctrls.forEach(c => { c.userData.dot.visible = false; });
   logEvent('xr_session_end', {}); updateReticle();
 }
 function controllerRay(c) { c.updateMatrixWorld(); const o = new THREE.Vector3().setFromMatrixPosition(c.matrixWorld); const d = new THREE.Vector3(0, 0, -1).applyQuaternion(c.getWorldQuaternion(_qq)).normalize(); return { o, d }; }
@@ -4321,7 +4365,13 @@ function updateXR(dt) {
     const prev = XRS.prev.get(src) || [], now = gp.buttons.map(b => b.pressed); XRS.prev.set(src, now); const edge = i => !!now[i] && !prev[i];
     const locked = xrLocked();
     if (hand === 'left') { if (!locked) xrLocomotion(ax, ay, dt, headDir); }
-    else if (hand === 'right') { if (!locked && Math.abs(ax) > 0.7 && XRS.snapArmed) { xrSnap(ax > 0 ? -1 : 1); XRS.snapArmed = false; } else if (Math.abs(ax) < 0.3) XRS.snapArmed = true; }
+    else if (hand === 'right') {
+      if (!locked && Math.abs(ax) > 0.7 && Math.abs(ay) < 0.5 && XRS.snapArmed) { xrSnap(ax > 0 ? -1 : 1); XRS.snapArmed = false; } else if (Math.abs(ax) < 0.3) XRS.snapArmed = true;
+      // teleport: push the right stick forward to aim, let go to jump (squeeze is reserved for grabbing)
+      const T3 = XRS.tele, c = XRS.ctrls.find(k => k.userData.source === src);
+      if (!locked && ay < -0.65 && Math.abs(ax) < 0.6 && !T3.on && !Manip.cur && c) { T3.on = true; T3.c = c; }
+      else if (T3.on && T3.c && T3.c.userData.source === src && ay > -0.3) xrTeleportCommit();
+    }
     if (edge(4)) toggleSound();
     if (edge(5)) { if (window.TrustRides?.active) window.TrustRides.stop(); else if (window.TrustXR?.blocking()) window.TrustXR.close(); else if (window.TrustActivities?.isOpen()) window.TrustActivities.close(); else VRPanel.toggle(); }
   }
@@ -4345,11 +4395,12 @@ function xrLocomotion(ax, ay, dt, headDir) {
 function xrSnap(dir) { const ang = dir * Math.PI / 6, dx = rig.position.x - _hp.x, dz = rig.position.z - _hp.z, c = Math.cos(ang), s = Math.sin(ang); rig.position.x = _hp.x + dx * c + dz * s; rig.position.z = _hp.z - dx * s + dz * c; rig.rotation.y += ang; }
 function xrPick(o, d) { return window.TrustXR?.pick(o, d) || pick(o, d, 4.5); }
 function xrLocked() { return VRPanel.blocking() || !!window.TrustRides?.active || !!window.TrustXR?.blocking(); }
-function onXRSelect(c) { if (window.TrustRides?.xrGrab?.(c, true)) return; const res = c.userData.hover || (() => { const r = controllerRay(c); return xrPick(r.o, r.d); })(); if (res) activate(res, 'xr'); }
+function xrTeleportCommit() { const T2 = XRS.tele; if (T2.on && T2.valid && !xrLocked() && !Manip.cur) { renderer.xr.getCamera().getWorldPosition(_hp); rig.position.x += T2.p.x - _hp.x; rig.position.z += T2.p.z - _hp.z; XRIO.pulse(0.4, 40); logEvent('xr_teleport', {}); } T2.on = false; T2.c = null; T2.marker.visible = false; }
+function onXRSelect(c) { if (Manip.cur) return; if (window.TrustRides?.xrGrab?.(c, true)) return; const res = c.userData.hover || (() => { const r = controllerRay(c); return xrPick(r.o, r.d); })(); if (res) activate(res, 'xr'); }
 function onXRSqueeze(c, down) {
-  if (c.userData.hand === 'left') return; const T2 = XRS.tele;
-  if (down) { T2.on = true; T2.c = c; }
-  else { if (T2.on && T2.valid) { renderer.xr.getCamera().getWorldPosition(_hp); rig.position.x += T2.p.x - _hp.x; rig.position.z += T2.p.z - _hp.z; XRIO.pulse(0.4, 40); logEvent('xr_teleport', {}); } T2.on = false; T2.c = null; T2.marker.visible = false; }
+  // Squeeze grabs what the ray (or the hand) is on; release lets go (drop, throw or place, decided by the object).
+  if (down) { if (Manip.cur) return; const r = controllerRay(c), res = c.userData.hover || xrPick(r.o, r.d); Manip.begin(res, 'xr', c.userData.i, -1, -1, c); }
+  else if (Manip.cur && Manip.cur.src === 'xr' && Manip.cur.ctrl === c) Manip.end(-1, -1, false);
 }
 /* in-world panel for VR: welcome + look, menu (places, rides, you), photo */
 const VRPanel = {
@@ -4561,7 +4612,7 @@ function frame(dt, draw = true) {
   updateMovement(dt); applyRig(dt); FP.mark('move');
   Show.update(dt); FP.mark('show'); updatePeople(dt); Self.update(dt, player.moving); FP.mark('people'); window.TrustSocial?.updateHeldProps(); updateGames(dt);
   updateXR(dt); VRPanel.update(dt); window.TrustXR?.update(dt); FP.mark('xr'); window.TrustRides?.update(dt); FP.mark('rides'); window.TrustActivities?.update(dt); FP.mark('activities');
-  if (frameN % 3 === 0 && !S.ui.modal) updateHover(); FarCull.update(); FP.mark('hover');
+  if (frameN % 3 === 0 && (!S.ui.modal || S.ui.modal === 'activity')) updateHover(); Manip.tick(); FarCull.update(); FP.mark('hover');
   updateZones(dt); checkExit(); updateTweens(dt); Research.update(dt);
 
   if (REFS.fx.aviationPts) REFS.fx.aviationPts.visible = Math.sin(Show.elapsed * 3) > 0;
@@ -4596,12 +4647,12 @@ async function init() {
   window.TrustXR?.registerOverlay(VRPanel.screen.mesh, () => VRPanel.group.visible);
   $('btnView').onclick=toggleView;
  Tour.init(); MiniMap.init(); applyQuality(QUALITY, false);   // applyQuality → AutoQ.apply decides whether a composer is needed
-  window.TrustSocial.install({THREE, WORLD, REFS, MAT, Person, Assets, Self, CanvasScreen, mesh, boxGeo, cylGeo, std, neonSign, drawMark, txt, rrect, setInteractable, colBox, colCircle, openModal, closeModal, Booth, Sound, camera, LAYER_SELF, TRAVEL, SAMPLE_LOUNGE, addPlatform, PEOPLE_BY, Merger, rboxGeo, torusGeo,
+  window.TrustSocial.install({THREE, Manip, Held, renderer, scene, controllerRay, XRS, XRIO, pick, groundAt, activeCam: () => activeCamera, WORLD, REFS, MAT, Person, Assets, Self, CanvasScreen, mesh, boxGeo, cylGeo, std, neonSign, drawMark, txt, rrect, setInteractable, colBox, colCircle, openModal, closeModal, Booth, Sound, camera, LAYER_SELF, TRAVEL, SAMPLE_LOUNGE, addPlatform, PEOPLE_BY, Merger, rboxGeo, torusGeo,
     selfie:()=>captureFestivalPhoto(true), capture: () => composePost(captureCamera(camera,1080)), showPhoto, saveFile, player, L, S, persistSoon});
 
-  window.TrustRides.install({THREE,WORLD,REFS,MAT,Merger,mesh,boxGeo,cylGeo,torusGeo,rboxGeo,std,CanvasScreen,txt,
+  window.TrustRides.install({THREE,WORLD,REFS,MAT,Merger,mesh,boxGeo,cylGeo,torusGeo,rboxGeo,std,CanvasScreen,txt,uiBtn,rrect,wrapLines,isTouch,
     setInteractable,colBox,colCircle,addPlatform,TRAVEL,ZONES,PLACES,player,S,Sound,openModal,closeModal,Shot,camera,panelQuestions:AUDIENCE_QS,L,
-    XRS,XRIO,rig,scene,VRPanel,toast,PLATFORMS,TREES,hideTrees,ground:groundAt,applyRig,Person,bakeStatic,
+    XRS,XRIO,rig,scene,VRPanel,toast,PLATFORMS,Manip,Held,renderer,controllerRay,pick,activeCam:()=>activeCamera,lastRay:()=>LAST_RAY,aimRay:()=>Manip.ray(isTouch()?'touch':'mouse',null,ptr.locked||isTouch()?-1:ptr.mx,ptr.my),thirdPerson:()=>activeCamera!==camera,TREES,hideTrees,ground:groundAt,applyRig,Person,bakeStatic,
     listenPanel(){panelListening=!panelListening;if(panelListening && Show.seg.id!=='panel'){Show.t=40.01;Show.update(.01)}updateSubs();return panelListening},
     panelAnswer(i){const q=AUDIENCE_QS[i];S.askQ=i;persistSoon();Show.line(q.who,L(q.a),Show.lineDur(L(q.a)));return L(q.a)},
     fireworks(){Show.t=392.01;Show.update(.01)},
@@ -4609,7 +4660,7 @@ async function init() {
     captureSpot: captureFestivalPhoto,
     stopMotion(){keys.clear();player.vx=player.vz=player.scrollV=0;lookQ.x=lookQ.y=0;Tour.stop(true)},
     rebuildTargets(){RAY_TARGETS=[...interactables,...occluders]}});
-  window.TrustActivities?.install({ THREE, bakeStatic, REFS, MAT, mesh, std, boxGeo, cylGeo, rboxGeo, torusGeo, CanvasScreen, uiBtn, txt, rrect, wrapLines, F, fitPara, darkBg, gradFill, neon, glowDecal, PALETTE,
+  window.TrustActivities?.install({ THREE, bakeStatic, Manip, Held, renderer, scene, camera, controllerRay, groundAt, pick, REFS, MAT, mesh, std, boxGeo, cylGeo, rboxGeo, torusGeo, CanvasScreen, uiBtn, txt, rrect, wrapLines, F, fitPara, darkBg, gradFill, neon, glowDecal, PALETTE,
     setInteractable, colBox, colCircle, Assets, captureCamera, saveFile, toast, Sound, S, player, XRS, XRIO, VRPanel, PEOPLE_BY, logEvent, handleOf, nudge: (id, d) => Games.meter(id, d), stopMotion() { keys.clear(); player.vx = player.vz = player.scrollV = 0; lookQ.x = lookQ.y = 0; Tour.stop(true); }, releasePointer, rebuildTargets() { RAY_TARGETS = [...interactables, ...occluders]; } });
   window.brandArtReady = window.TrustBrandArt.mount({THREE,REFS,WORLD,SCREENS,drawMark,Person});
   const curatedReady=window.TrustModelSlots.tryLoadCuratedSlots(THREE,gltfLoader,REFS,realtimeMaterial);
@@ -4679,6 +4730,18 @@ function debugAPI() {
     _progs() { return (renderer.info.programs || []).map(p => ({ id: p.id, name: p.name, key: String(p.cacheKey).replace(/\s+/g, ' ') })); },
     _lightList() { const out = []; scene.traverse(o => { if (!o.isLight || o.isAmbientLight) return; let vis = true; for (let p = o; p; p = p.parent) if (!p.visible) { vis = false; break; } let path = []; for (let p = o.parent; p && p !== scene && path.length < 3; p = p.parent) path.push(p.name || p.type); out.push({ t: o.type.replace('Light', ''), n: o.name, vis, inAll: LIGHTS.all.includes(o), tier: o.userData.tier, I: +o.intensity.toFixed(2), path: path.join('<') }); }); return out; },
     _lightState() { let pt = 0, sp = 0, dir = 0, hemi = 0, sh = 0; scene.traverseVisible(o => { if (!o.isLight) return; if (o.isPointLight) pt++; else if (o.isSpotLight) sp++; else if (o.isDirectionalLight) dir++; else if (o.isHemisphereLight) hemi++; if (o.castShadow) sh++; }); return { pt, sp, dir, hemi, sh }; },
+    project(x, y, z) { const v = new THREE.Vector3(x, y, z).project(activeCamera); return { x: (v.x + 1) / 2 * window.innerWidth, y: (1 - v.y) / 2 * window.innerHeight, on: v.z < 1 && Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1 }; },
+    pickAt(x, y) { const r = x < 0 ? pickCenter() : pickScreen(x, y); return r ? { name: r.mesh.name || r.mesh.type, cue: typeof r.data.cue === 'function' ? r.data.cue() : r.data.cue, tooFar: !!r.tooFar, drag: !!r.data.drag, d: +r.distance.toFixed(2) } : null; },
+    meshesNear(x, z, r = 1, y0 = 1.5, y1 = 4) { const out = [], b = new THREE.Box3(), c = new THREE.Vector3(); scene.traverse(o => { if (!o.isMesh || !o.visible) return; b.setFromObject(o); if (b.isEmpty()) return; b.getCenter(c); const sz = b.getSize(new THREE.Vector3()); if (Math.hypot(c.x - x, c.z - z) < r && b.max.y > y0 && b.min.y < y1 && sz.x < 3 && sz.z < 3) { let p = o.parent, path = []; while (p && p !== scene && path.length < 3) { path.push(p.name || p.type); p = p.parent; } out.push({ n: o.name, p: path.join('<'), c: [+c.x.toFixed(2), +c.y.toFixed(2), +c.z.toFixed(2)], s: [+sz.x.toFixed(2), +sz.y.toFixed(2), +sz.z.toFixed(2)] }); } }); return out.slice(0, 30); },
+    rayAll(x, y) { _ndc.set((x / window.innerWidth) * 2 - 1, -(y / window.innerHeight) * 2 + 1); const rc = new THREE.Raycaster(); rc.setFromCamera(_ndc, activeCamera); return rc.intersectObjects(scene.children, true).slice(0, 6).map(h => { let p = h.object.parent, path = []; while (p && p !== scene && path.length < 3) { path.push(p.name || p.type); p = p.parent; } return { n: h.object.name || h.object.type, p: path.join('<'), d: +h.distance.toFixed(2), pt: [+h.point.x.toFixed(2), +h.point.y.toFixed(2), +h.point.z.toFixed(2)] }; }); },
+    // QA: which visible objects project onto a screen point (bounding-sphere test, includes objects that ignore rays).
+    whatsAt(x, y, maxD = 12) { const out = [], v = new THREE.Vector3(), cam = activeCamera, cp = cam.getWorldPosition(new THREE.Vector3()); _ndc.set((x / window.innerWidth) * 2 - 1, -(y / window.innerHeight) * 2 + 1); const rc = new THREE.Raycaster(); rc.setFromCamera(_ndc, cam); const ray = rc.ray;
+      scene.traverseVisible(o => { if (!(o.isMesh || o.isLine) || !o.geometry) return; if (!o.layers.test(cam.layers)) return; const g = o.geometry; if (!g.boundingBox) g.computeBoundingBox(); const bb = g.boundingBox.clone().applyMatrix4(o.matrixWorld); if (bb.isEmpty() || !ray.intersectsBox(bb)) return; bb.getCenter(v); const d = v.distanceTo(cp); if (d > maxD) return; const sz = bb.getSize(new THREE.Vector3()); if (sz.x > 6 || sz.z > 6) return; let p = o.parent, path = []; while (p && p !== scene && path.length < 3) { path.push(p.name || p.type); p = p.parent; } out.push({ n: o.name || o.type, p: path.join('<'), d: +d.toFixed(2), s: [+sz.x.toFixed(2), +sz.y.toFixed(2), +sz.z.toFixed(2)] }); });
+      return out.sort((a, b) => a.d - b.d).slice(0, 8); },
+    manip() { return { cur: Manip.cur ? { src: Manip.cur.src, moved: Manip.cur.moved } : null, held: Held.cur ? { id: Held.cur.id, kind: Held.cur.kind } : null }; },
+    // Drive a press on whatever is under a screen point (or the centre), as a mouse/touch would: down → moves → up.
+    pressAt(x, y, src = 'mouse') { const res = x < 0 ? pickCenter() : pickScreen(x, y); return Manip.begin(res, src, 99, x, y) || (activate(res, src), false); },
+    dragTo(x, y) { Manip.move(x, y); return !!Manip.cur; }, release(x = -1, y = -1, cancel = false) { Manip.end(x, y, cancel); },
     prof() { return { ms: Object.fromEntries(Object.entries(FP.avg).map(([k, v]) => [k, +v.toFixed(2)])), redrawsPerFrame: +FP.redraws.toFixed(2), screens: SCREENS.length, live: SCREENS.filter(s => s.live).length, rayTargets: RAY_TARGETS.length, occluders: occluders.length, occluderTris: occluders.reduce((a, m) => a + (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3, 0) | 0, people: PEOPLE.length, mixersActive: PEOPLE.filter(p => p.ok && p.group.visible).length }; },
     collidersIn(x0, z0, x1, z1) { return colliders.filter(c => c.enabled && (c.type === 'circle' ? c.x + c.r > x0 && c.x - c.r < x1 && c.z + c.r > z0 && c.z - c.r < z1 : c.type === 'box' ? c.x1 > x0 && c.x0 < x1 && c.z1 > z0 && c.z0 < z1 : Math.hypot(c.x - (x0 + x1) / 2, c.z - (z0 + z1) / 2) < Math.hypot(x1 - x0, z1 - z0) / 2 + Math.hypot(c.hw, c.hd))).map(c => ({ n: c.name, t: c.type, x0: +(c.x0 ?? c.x).toFixed?.(2), z0: +(c.z0 ?? c.z).toFixed?.(2), x1: c.x1, z1: c.z1, r: c.r })); },
     trees() { return TREES.map(t => ({ ...t })); },

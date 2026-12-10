@@ -64,3 +64,9 @@ body.activity-open #labLaunchBar,body.activity-open #rideLaunch,body.activity-op
 
 /* ---------- exit ---------- */
 #exitPrompt{position:fixed;left:50%;bottom:104px;transform:translateX(-50%);z-index:30}
+
+/* v5 Claim Dunk: the claim you are holding (support UI; the game happens in 3D) */
+.dunk-card{position:fixed;left:50%;bottom:calc(86px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:40;width:min(440px,calc(100vw - 24px));padding:10px 14px 12px;border-radius:14px;background:rgba(24,18,30,.92);color:#faf7f4;box-shadow:0 8px 28px rgba(0,0,0,.35);display:grid;grid-template-columns:1fr auto;gap:2px 10px;font:500 13px/1.35 Poppins,system-ui,sans-serif;pointer-events:none}
+.dunk-card b{grid-column:1;font-weight:700;font-size:14px}.dunk-card span{grid-column:1;color:#f1d9e6}.dunk-card small{grid-column:1;color:#cdbfd8}
+.dunk-card button{grid-column:2;grid-row:1/4;align-self:center;pointer-events:auto;min-height:44px}
+.dunk-card.hidden{display:none}

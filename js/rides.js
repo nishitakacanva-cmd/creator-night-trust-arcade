@@ -225,9 +225,29 @@
     FA.vy += acc * dt; FA.y += FA.vy * dt; if (FA.y < .78) { FA.y = .78; FA.vy = Math.abs(FA.vy) * .35; }
   }
 
-  /* ======================= CLAIM DUNK ball pit ======================= */
-  const PIT = { x: 0, z: -16, R: 3.25, gap: .48, balls: [], held: null, hoops: [], score: [0, 0], deco: null, decoPos: [], flash: [0, 0], players: [] };
+  /* ======================= CLAIM DUNK: one physical ball-pit game for every input =======================
+     Six printed claim balls. Pick one up, read its evidence, throw that same ball at the hoop its evidence can support:
+     PROOF (method and limits shown), CHECK (might be true, not shown yet) or HYPE (enthusiasm only).
+     Mouse: press a ball, drag to aim, release — or click to hold, click to throw. Touch: drag from the ball, release — or
+     tap, tap. Quest: squeeze and swing, release to let go — or trigger to hold, trigger to throw. The edge launcher sends
+     the same ball on a clean arc. Every path ends in launch() → flight → score(), so progress and rewards are shared. */
+  const DUNK = [
+    { id: 'diary', short: '21-day diary', claim: '“I used it for 21 days.”', ev: 'Diary photos, the ingredient list and the irritation I noticed.', v: 'proof', why: 'A bounded observation with method and limits lets viewers judge fit for themselves.' },
+    { id: 'batch', short: 'Dated batch report', claim: '“This batch has the amount on the label.”', ev: 'A dated lab report for this batch, linked in the caption.', v: 'proof', why: 'A traceable report can support this label fact. It does not prove every benefit.' },
+    { id: 'derm', short: '“Derm approved”', claim: '“Dermatologist approved.”', ev: 'No name, no clinic, no date. Only the phrase.', v: 'check', why: 'It may be true, but nothing here lets you check it. Ask who, where and when.' },
+    { id: 'sold', short: '“Sold out twice”', claim: '“Sold out twice this month!”', ev: 'A screenshot of a stock page with no date or source.', v: 'check', why: 'Popularity can be real and still say little about fit. The screenshot needs a date and a source.' },
+    { id: 'miracle', short: 'Miracle overnight', claim: '“Miracle overnight results for everyone.”', ev: 'An enthusiastic caption. No method, no limits.', v: 'hype', why: 'A universal promise needs evidence across many people. A caption cannot supply it.' },
+    { id: 'reposts', short: '6 reposts · 1 source', claim: '“Everyone is posting this statistic.”', ev: 'The creator, the brand and four repost pages share one unnamed source.', v: 'hype', why: 'Six repetitions of one origin are still one origin. Repetition is not independent evidence.' },
+  ];
+  const HOOPS = [
+    { id: 'proof', label: 'PROOF', sub: 'METHOD + LIMITS SHOWN', color: '#43d39e' },
+    { id: 'check', label: 'CHECK', sub: 'MIGHT BE TRUE · NOT SHOWN YET', color: '#ffc247' },
+    { id: 'hype', label: 'HYPE', sub: 'ENTHUSIASM ONLY', color: '#ff8a3d' },
+  ];
+  const PIT = { x: 0, z: -16, R: 3.25, gap: .48, balls: [], held: null, mode: null, ctrl: null, hist: [], aim: null, hoops: HOOPS, deco: null, decoPos: [], splash: [], players: [], next: 0, done: false, rewarded: false, firstTry: 0, attempts: 0, score: [0, 0], pending: null, msg: '' };
   const arcs = () => [[PIT.gap, Math.PI - PIT.gap], [Math.PI + PIT.gap, Math.PI * 2 - PIT.gap]];   // θ from +z; openings face south (lawn path) and north
+  const RACK = { x: PIT.x - 2.05, z: PIT.z + PIT.R + .9 }, CONSOLE = { x: PIT.x + 2.05, z: PIT.z + PIT.R + .9 };
+  try { const s = JSON.parse(sessionStorage.getItem('otf_dunk_v5') || 'null'); if (s && s.rewarded) PIT.rewarded = true; } catch (e) { /* ignore */ }
   function buildPit() {
     const T = c.THREE, g = group('ride_pit', PIT.x, PIT.z); PIT.g = g;
     c.mesh(c.cylGeo(3.28, 3.28, .16, 64), c.MAT.rubber, g, 0, .08, 0);
@@ -241,100 +261,266 @@
     }
     for (const dir of [1, -1]) { const ramp = solid(g, 2.2, .1, .7, 0, .1, dir * (PIT.R + .2), c.MAT.deck); ramp.rotation.x = dir * .08; }
     c.addPlatform(PIT.x - 2.7, PIT.z - 2.7, PIT.x + 2.7, PIT.z + 2.7, .16);
-    // Decorative pool: instanced, cheap. The four claim balls are simulated separately.
+    // Decorative pool: instanced, cheap. The six claim balls are simulated separately; landings ripple the pool.
     const n = 360, deco = new T.InstancedMesh(new T.SphereGeometry(.115, 10, 7), new T.MeshStandardMaterial({ roughness: .3, metalness: .1 }), n); g.add(deco); PIT.deco = deco;
     const m = new T.Matrix4();
     for (let i = 0; i < n; i++) { const a = i * 2.399963, r = Math.sqrt((i + .5) / n) * 2.95, v = V3(Math.cos(a) * r, .27 + (i % 3) * .075, Math.sin(a) * r); PIT.decoPos.push(v); m.makeTranslation(v.x, v.y, v.z); deco.setMatrixAt(i, m); deco.setColorAt(i, new T.Color(palette[i % 4])); }
     deco.instanceMatrix.setUsage(T.DynamicDrawUsage);
-    // Hoops: horizontal rings on poles beyond the rim, with backboards that light up on a dunk.
-    ['PROOF', 'HYPE'].forEach((label, k) => {
-      const side = k === 0 ? -1 : 1, x = side * 3.45;
+    const ring = (h, x, y, z) => {
+      const mat = c.std(h.color, { emissive: h.color, emissiveIntensity: .6, roughness: .4 });
+      const r = c.mesh(new T.TorusGeometry(.4, .035, 8, 32), mat, g, x, y, z); r.rotation.x = Math.PI / 2;
+      for (let j = 0; j < 12; j++) { const a = j * Math.PI / 6, nx = a + .33; bar(g, V3(x + Math.cos(a) * .37, y - .02, z + Math.sin(a) * .37), V3(x + Math.cos(nx) * .24, y - .47, z + Math.sin(nx) * .24), .005, c.MAT.cream); }
+      h.mat = mat; h.c = V3(PIT.x + x, y, PIT.z + z); h.flash = 0; h.count = 0;
+    };
+    const tally = (h, x, y, z, ry) => { const holder = new T.Group(); holder.position.set(x, y, z); holder.rotation.y = ry; g.add(holder); h.dots = [0, 1].map(i => { const dm = c.std('#2a2230', { emissive: h.color, emissiveIntensity: 0, roughness: .5 }); c.mesh(new T.SphereGeometry(.055, 12, 8), dm, holder, (i - .5) * .18, 0, .04); return dm; }); };
+    // PROOF hangs on the west pole, HYPE on the east pole; CHECK hangs from a gantry over the north mouth (walkway stays clear).
+    [[HOOPS[0], -1], [HOOPS[2], 1]].forEach(([h, side]) => {
+      const x = side * 3.45;
       tube(g, .07, 3.0, x + side * .35, 1.5, 0, c.MAT.alu); solid(g, .5, .06, .06, x + side * .1, 2.42, 0, c.MAT.alu);
-      const ringMat = c.std(k ? '#ff8a3d' : '#43d39e', { emissive: k ? '#ff8a3d' : '#43d39e', emissiveIntensity: .6, roughness: .4 });
-      const ring = c.mesh(new T.TorusGeometry(.4, .035, 8, 32), ringMat, g, x - side * .1, 2.42, 0); ring.rotation.x = Math.PI / 2;
-      for (let j = 0; j < 12; j++) { const a = j * Math.PI / 6, nx = a + .33; bar(g, V3(x - side * .1 + Math.cos(a) * .37, 2.4, Math.sin(a) * .37), V3(x - side * .1 + Math.cos(nx) * .24, 1.95, Math.sin(nx) * .24), .005, c.MAT.cream); }
-      const board = sign(g, label, 1.1, 3.05, 0, null, x + side * .32, k ? 'ENTHUSIASM ONLY' : 'METHOD + LIMITS'); board.rotation.y = -side * Math.PI / 2;
+      ring(h, x - side * .1, 2.42, 0);
+      const board = sign(g, h.label, 1.1, 3.05, 0, null, x + side * .32, h.sub); board.rotation.y = -side * Math.PI / 2;
+      tally(h, x + side * .30, 2.7, 0, -side * Math.PI / 2);
       c.colCircle(PIT.x + x + side * .35, PIT.z, .16, 'hoopPole');
-      PIT.hoops.push({ c: V3(PIT.x + x - side * .1, 2.42, PIT.z), mat: ringMat, label, proof: k === 0 });
     });
-    // Ball rack at the south mouth: four claim balls with printed claims.
-    const rack = group('pit_rack', PIT.x - 2.15, PIT.z + PIT.R + .9); solid(rack, 1.3, .08, .42, 0, .92, 0, c.MAT.deck); for (const x of [-.55, .55]) tube(rack, .03, .9, x, .45, 0, c.MAT.alu);
-    sign(rack, 'PICK A CLAIM · THROW IT', 1.3, 1.42, -.05, null, 0, 'PROOF HOOP LEFT · HYPE HOOP RIGHT');
-    c.colBox(PIT.x - 2.85, PIT.z + PIT.R + .65, PIT.x - 1.45, PIT.z + PIT.R + 1.15, 'pitRack');
-    claims.forEach((cl, i) => {
-      const tex = ballTexture(cl, i), ball = c.mesh(new T.SphereGeometry(.135, 24, 16), new T.MeshStandardMaterial({ map: tex, roughness: .35 }), c.WORLD);
-      const home = V3(PIT.x - 2.15 - .45 + i * .3, 1.1, PIT.z + PIT.R + .9);
-      const b = { i, claim: cl, mesh: ball, home, pos: home.clone(), vel: V3(), state: 'rack', t: 0, scored: false };
-      ball.position.copy(home); c.setInteractable(ball, { cue: () => 'Pick up: “' + cl.short + '”', onClick: () => pickBall(b), reach: 3.2 });
+    { const h = HOOPS[1], zN = -(PIT.R + .08);
+      for (const sx of [-1.78, 1.78]) { tube(g, .07, 3.4, sx, 1.7, zN, c.MAT.alu); c.colCircle(PIT.x + sx, PIT.z + zN, .14, 'hoopPole'); }
+      solid(g, 3.7, .1, .1, 0, 3.38, zN, c.MAT.alu); tube(g, .025, .55, 0, 3.08, zN, c.MAT.alu);
+      ring(h, 0, 2.62, zN);
+      sign(g, h.label, 1.4, 3.72, zN, null, 0, h.sub);
+      tally(h, 0, 3.36, zN + .08, 0);
+    }
+    // Rack (south mouth, west): six printed claim balls. Progress board above it.
+    const rack = group('pit_rack', RACK.x, RACK.z); solid(rack, 1.95, .08, .42, 0, .92, 0, c.MAT.deck); for (const x of [-.85, .85]) tube(rack, .03, .9, x, .45, 0, c.MAT.alu);
+    for (const x of [-.8, .8]) tube(rack, .03, 1.62, x, 1.72, -.2, c.MAT.alu);   // posts stand behind the board
+    c.colBox(RACK.x - 1.0, RACK.z - .25, RACK.x + 1.0, RACK.z + .25, 'pitRack');
+    PIT.board = new c.CanvasScreen({ name: 'dunk_board', w: 1.7, h: .74, ppm: 420, draw: drawBoard, cue: () => 'Claim Dunk' }); PIT.board.mesh.position.set(RACK.x, 2.12, RACK.z - .1); c.WORLD.add(PIT.board.mesh);
+    DUNK.forEach((cl, i) => {
+      const ball = c.mesh(new T.SphereGeometry(.135, 24, 16), new T.MeshStandardMaterial({ map: ballTexture(cl, i), roughness: .35 }), c.WORLD);
+      const home = V3(RACK.x - .75 + i * .3, 1.1, RACK.z);
+      const b = { i, claim: cl, mesh: ball, home, pos: home.clone(), vel: V3(), state: 'rack', t: 0, scored: null, sorted: false, tries: 0, landed: false };
+      ball.position.copy(home); ball.userData.noCull = true;
+      c.setInteractable(ball, { cue: () => 'Pick up “' + cl.short + '” · drag to aim, release to throw', onClick: () => pickBall(b, 'aim'), enabled: () => b.state === 'rack' && !PIT.held, reach: 4.6, drag: dragFor(b) });
       PIT.balls.push(b);
     });
+    PIT.marker = c.mesh(new T.TorusGeometry(.17, .012, 6, 28), c.std('#fff1c2', { emissive: '#fff1c2', emissiveIntensity: .9 }), c.WORLD); PIT.marker.rotation.x = Math.PI / 2; PIT.marker.userData.noCull = true; PIT.marker.raycast = () => {};
+    // Edge launcher (south mouth, east): the same balls, the same hoops, no throwing needed.
+    const con = group('dunk_console', CONSOLE.x, CONSOLE.z); solid(con, .95, 1.0, .42, 0, .5, 0, c.MAT.deck); solid(con, .3, .06, .3, 0, 1.03, -.02, c.MAT.alu);
+    c.colBox(CONSOLE.x - .5, CONSOLE.z - .23, CONSOLE.x + .5, CONSOLE.z + .23, 'dunkConsole');
+    PIT.cradle = V3(CONSOLE.x, 1.2, CONSOLE.z - .02);
+    PIT.console = new c.CanvasScreen({ name: 'dunk_console', w: .98, h: .62, ppm: 560, draw: drawConsole, cue: () => 'Edge launcher' }); PIT.console.mesh.position.set(CONSOLE.x, 1.42, CONSOLE.z + .18); PIT.console.mesh.rotation.x = -.42; c.WORLD.add(PIT.console.mesh);
+    // Trajectory preview and the held-ball card (world-space for headsets).
+    PIT.preview = new T.InstancedMesh(new T.SphereGeometry(.028, 8, 6), new T.MeshBasicMaterial({ color: '#fff4d6', transparent: true, opacity: .85, depthWrite: false }), 28); PIT.preview.count = 0; PIT.preview.visible = false; PIT.preview.frustumCulled = false; PIT.preview.userData.noCull = true; PIT.preview.raycast = () => {}; c.WORLD.add(PIT.preview);
+    PIT.card = new c.CanvasScreen({ name: 'dunk_hand_card', w: .36, h: .17, ppm: 900, interactive: false, draw: drawHandCard }); PIT.card.mesh.visible = false; PIT.card.mesh.userData.noCull = true; c.WORLD.add(PIT.card.mesh);
     plaque(g, 'pit', 4.25, 2.2, -.5);
     for (const person of Object.values(c.people)) if (person !== c.self.p && Math.hypot(person.pos.x - PIT.x, person.pos.z - PIT.z) < 4.1) person.teleport(person.pos.x < 0 ? -5 : 5, person.pos.z, person.yaw);
     c.TRAVEL.pit = { x: RIDES.pit.arrive.x, z: RIDES.pit.arrive.z, yaw: 0 };
+    nextBall(0);
   }
   function ballTexture(cl, i) {
     const cv = document.createElement('canvas'); cv.width = 512; cv.height = 256; const x = cv.getContext('2d');
     x.fillStyle = palette[i % 4]; x.fillRect(0, 0, 512, 256); x.fillStyle = 'rgba(255,255,255,.92)'; x.fillRect(0, 92, 512, 72);
-    c.txt(x, cl.short.toUpperCase(), 256, 130, 34, { align: 'center', base: 'middle', w: 800, color: '#1a1422', maxW: 250 });
-    c.txt(x, cl.short.toUpperCase(), 0, 130, 34, { align: 'center', base: 'middle', w: 800, color: '#1a1422', maxW: 200 });
+    c.txt(x, cl.short.toUpperCase(), 256, 130, 32, { align: 'center', base: 'middle', w: 800, color: '#1a1422', maxW: 250 });
+    c.txt(x, cl.short.toUpperCase(), 0, 130, 32, { align: 'center', base: 'middle', w: 800, color: '#1a1422', maxW: 200 });
     const t = new c.THREE.CanvasTexture(cv); t.colorSpace = c.THREE.SRGBColorSpace; return t;
   }
-  function pickBall(b) {
-    if (PIT.held || b.state !== 'rack') return;
-    PIT.held = b; b.state = 'held'; c.Sound.play('select');
-    say('Holding “' + b.claim.short + '”. ' + (isXR() ? 'Swing and release the trigger to throw.' : 'Aim at a hoop and click (or tap) to throw.'));
+  const rackBalls = () => PIT.balls.filter(b => b.state === 'rack' && !b.sorted);
+  function nextBall(step) {
+    const list = rackBalls(); if (!list.length) { PIT.next = -1; PIT.marker.visible = false; PIT.console?.invalidate(); return; }
+    let k = Math.max(0, list.findIndex(b => b.i === PIT.next)); if (list.every(b => b.i !== PIT.next)) k = 0; else k = (k + step + list.length) % list.length;
+    PIT.next = list[k].i; PIT.marker.visible = true; PIT.marker.position.set(list[k].home.x, list[k].home.y - .13, list[k].home.z); PIT.console?.invalidate();
   }
-  function throwBall(vel, assist = .95) {
-    const b = PIT.held; if (!b) return; PIT.held = null; b.state = 'fly'; b.t = 0; b.scored = false;
-    // Gentle aim assist: if the throw heads roughly at a hoop, bend it toward a clean arc through the ring.
-    const hv = V3(vel.x, 0, vel.z); let best = null, ba = .42;
-    for (const h of PIT.hoops) { const to = V3(h.c.x - b.pos.x, 0, h.c.z - b.pos.z); const a = hv.angleTo(to); if (to.length() < 9 && a < ba) { ba = a; best = h; } }
-    if (best && assist > 0 && vel.length() > 2) {
-      const d = Math.hypot(best.c.x - b.pos.x, best.c.z - b.pos.z), T = Math.min(1.15, Math.max(.6, d / 5.5));
-      const ideal = V3((best.c.x - b.pos.x) / T, (best.c.y - .03 - b.pos.y + .5 * 9.81 * T * T) / T, (best.c.z - b.pos.z) / T);
-      vel = vel.clone().lerp(ideal, assist);
-    }
-    b.vel.copy(vel); c.Sound.play('whoosh');
+  function dragFor(b) {
+    return {
+      start(ev) { if (b.state !== 'rack' || PIT.held || PIT.pending) return false; pickBall(b, ev.src === 'xr' ? 'grip' : 'drag', ev.ctrl); PIT.aim = ev.ray; return true; },
+      move(ev) { if (PIT.held === b && PIT.mode === 'drag') PIT.aim = ev.ray; },
+      end(ev) {
+        if (PIT.held !== b) return;
+        if (ev.cancelled) { putBack(b, 'cancel'); return; }
+        if (PIT.mode === 'grip') { throwFromGrip(); return; }
+        if (ev.moved < 8 && ev.held < 380) { PIT.mode = 'aim'; showCard(b); return; }   // a click or tap keeps it in hand
+        throwAlong(ev.ray, .9);
+      },
+    };
   }
-  function resetBall(b) { b.state = 'rack'; b.pos.copy(b.home); b.vel.set(0, 0, 0); b.mesh.position.copy(b.home); }
-  function scoreBall(b, hoop) {
-    b.scored = true; const ok = hoop.proof === b.claim.proof, k = hoop.proof ? 0 : 1; PIT.flash[k] = 1.6; PIT.score[ok ? 0 : 1]++;
-    c.Sound.play(ok ? 'stamp' : 'deny'); if (window.TrustXR) c.XRIO?.pulse?.(.5, 60);
-    const msg = (ok ? 'Swish — that belongs in ' : 'In the hoop, wrong label — it belongs in ') + (b.claim.proof ? 'PROOF. ' : 'HYPE. ') + b.claim.why;
-    c.toast(msg, ok ? 'ok' : ''); say(msg); note('pit', 'Claim Dunk: “' + b.claim.short + '” → ' + (b.claim.proof ? 'PROOF' : 'HYPE') + '. ' + b.claim.why);
-    for (const p of PIT.players) p.once(ok ? 'cheer' : 'shrug');
+  function pickBall(b, mode, ctrl) {
+    if (PIT.held || b.state !== 'rack' || PIT.pending) return false;
+    PIT.held = b; PIT.mode = mode; PIT.ctrl = ctrl || null; PIT.hist = []; PIT.aim = null; b.state = 'held';
+    c.Held?.take({ id: 'dunk-ball', kind: 'claim ball', release: reason => putBack(b, reason) });
+    c.Sound.play('select'); showCard(b); if (PIT.next === b.i) nextBall(1); return true;
+  }
+  function putBack(b, reason) {
+    if (PIT.held === b) { PIT.held = null; PIT.mode = null; PIT.ctrl = null; c.Held?.clear('dunk-ball'); }
+    b.state = 'rack'; b.pos.copy(b.home); b.vel.set(0, 0, 0); b.mesh.position.copy(b.home); b.mesh.visible = true; hideAim();
+    if (reason === 'left' || reason === 'travel') c.toast('The claim ball went back to the rack.');
+    if (PIT.next < 0) nextBall(0);
+  }
+  function hideAim() { PIT.preview.visible = false; PIT.card.mesh.visible = false; const el = $('dunkCard'); if (el) el.classList.add('hidden'); }
+  function showCard(b) {
+    let el = $('dunkCard');
+    if (!el) { el = document.createElement('div'); el.id = 'dunkCard'; el.className = 'dunk-card hidden'; el.setAttribute('role', 'status'); el.innerHTML = '<b></b><span></span><small></small><button type="button" class="btn">Put back</button>'; document.body.append(el); el.querySelector('button').onclick = () => { if (PIT.held) putBack(PIT.held, 'cancel'); }; }
+    const touch = c.isTouch?.() || false;
+    el.querySelector('b').textContent = b.claim.claim; el.querySelector('span').textContent = 'Evidence shown: ' + b.claim.ev;
+    el.querySelector('small').textContent = PIT.mode === 'aim' ? (touch ? 'Tap where to throw: PROOF left, CHECK ahead, HYPE right.' : 'Aim with the pointer and click to throw: PROOF left, CHECK ahead, HYPE right.') : 'Aim at PROOF (left), CHECK (ahead) or HYPE (right) and release.';
+    el.classList.toggle('hidden', isXR()); PIT.card.invalidate();
+  }
+  function wrapTxt(ctx, text, x, y, maxW, size, lh, maxLines, o = {}) {
+    c.txt(ctx, '', 0, 0, size, o); const lines = c.wrapLines ? c.wrapLines(ctx, text, maxW) : [text];
+    lines.slice(0, maxLines).forEach((l, i) => c.txt(ctx, l, x, y + i * lh, size, Object.assign({ maxW }, o)));
+  }
+  function drawHandCard(ctx, W, H) {
+    const b = PIT.held; ctx.fillStyle = 'rgba(24,18,30,.94)'; c.rrect(ctx, 0, 0, W, H, 18); ctx.fill(); if (!b) return;
+    c.txt(ctx, b.claim.claim, 18, 46, 30, { w: 800, maxW: W - 36 });
+    wrapTxt(ctx, 'Evidence: ' + b.claim.ev, 18, 86, W - 36, 23, 28, 3, { color: '#f1d9e6' });
+  }
+  function ballistic(from, P, Tmax = 1.2) {
+    const d = Math.hypot(P.x - from.x, P.z - from.z), T = Math.min(Tmax, Math.max(.55, d / 5.6));
+    return V3((P.x - from.x) / T, (P.y - from.y + .5 * 9.81 * T * T) / T, (P.z - from.z) / T);
+  }
+  function aimSolve(from, ray, assist) {
+    // Throw where the visitor points: the ray meets the hoop-height plane, else 6 m out. Assist only near a hoop.
+    const o = ray.o, d = ray.d.clone().normalize(); let P;
+    if (d.y > .03) { const t = (2.5 - o.y) / d.y; P = o.clone().addScaledVector(d, t > 0 && t < 13 ? t : 6); } else P = o.clone().addScaledVector(d, 6);
+    let best = null, bd = .95;
+    for (const h of HOOPS) { const w = h.c.clone().sub(o), along = w.dot(d); if (along < 1) continue; const perp = w.addScaledVector(d, -along).length(); if (perp < bd) { bd = perp; best = h; } }
+    const v = ballistic(from, P);
+    if (best && assist > 0) v.lerp(ballistic(from, best.c.clone().add(V3(0, -.04, 0))), assist * (1 - .45 * bd / .95));
+    return { v, target: best };
+  }
+  function launch(b, v) {
+    if (PIT.held === b) { PIT.held = null; PIT.mode = null; PIT.ctrl = null; c.Held?.clear('dunk-ball'); }
+    b.state = 'fly'; b.t = 0; b.scored = null; b.landed = false; b.vel.copy(v); PIT.attempts++; hideAim(); c.Sound.play('whoosh');
+  }
+  function throwAlong(ray, assist) { const b = PIT.held; if (!b) return; launch(b, aimSolve(b.pos, ray, assist).v); }
+  function throwFromGrip() {
+    const b = PIT.held; if (!b) return; const h = PIT.hist, a = h[0], z = h[h.length - 1]; let v = V3(0, 1.5, -3);
+    if (a && z && z.t > a.t) v = z.p.clone().sub(a.p).multiplyScalar(1.3 / (z.t - a.t));
+    if (v.length() < 1.2) { putBack(b, 'drop'); return; }   // let go without a throw: the ball goes back to the rack
+    const hv = V3(v.x, 0, v.z); let best = null, ba = .42;
+    for (const hp of HOOPS) { const to = V3(hp.c.x - b.pos.x, 0, hp.c.z - b.pos.z); const ang = hv.angleTo(to); if (to.length() < 9 && ang < ba) { ba = ang; best = hp; } }
+    if (best && v.length() > 2) v.lerp(ballistic(b.pos, best.c.clone().add(V3(0, -.04, 0))), .55);
+    launch(b, v);
+  }
+  function launchFromConsole(h) {
+    if (PIT.held || PIT.pending || PIT.balls.some(b => b.state === 'fly')) { c.toast('One ball at a time — wait for this one to land.'); return; }
+    const b = PIT.balls.find(x => x.i === PIT.next && x.state === 'rack'); if (!b) return;
+    b.state = 'held'; PIT.pending = { b, h, t: .45 }; b.pos.copy(PIT.cradle); b.mesh.position.copy(PIT.cradle); c.Sound.play('select'); nextBall(1);
+  }
+  function wrongWhy(cl, h) {
+    const k = cl.v + '>' + h.id;
+    return ({
+      'check>hype': 'Not hype — nothing shows it is false. It needs checking. ',
+      'check>proof': 'Not proof yet — it might be true, but nothing here lets you check it. ',
+      'proof>check': 'This one shows its method and limits — that is evidence you can use. ',
+      'proof>hype': 'There is real evidence here, even if it sounds enthusiastic. ',
+      'hype>proof': 'Confident is not the same as shown. ',
+      'hype>check': 'Close — but a universal promise or one recycled source stays hype until shown otherwise. ',
+    })[k] || '';
+  }
+  function score(b, h) {
+    if (b.scored) return; b.scored = h.id; b.tries++; const ok = h.id === b.claim.v; h.flash = 1.6;
+    if (ok) { b.sorted = true; PIT.score[0]++; if (b.tries === 1) PIT.firstTry++; h.count = Math.min(2, h.count + 1); h.dots.forEach((m, i) => { m.emissiveIntensity = i < h.count ? 1.4 : 0; }); }
+    else PIT.score[1]++;
+    const msg = ok ? '✓ ' + h.label + '. ' + b.claim.why : '↺ ' + h.label + '? ' + wrongWhy(b.claim, h) + b.claim.why + ' The ball rolls back to the rack.';
+    PIT.msg = msg; c.toast(msg, ok ? 'ok' : ''); say(msg); c.Sound.play(ok ? 'stamp' : 'deny'); c.XRIO?.pulse?.(ok ? .6 : .3, ok ? 70 : 40);
+    if (ok) note('pit', 'Claim Dunk: “' + b.claim.short + '” → ' + h.label + '. ' + b.claim.why);
+    for (const p of PIT.players) p.once?.(ok ? 'cheer' : 'shrug');
+    PIT.board.invalidate();
+    if (PIT.balls.every(x => x.sorted)) complete();
+  }
+  function complete() {
+    if (PIT.done) return; PIT.done = true; PIT.board.invalidate(); c.Sound.play('stamp');
+    const line = 'Six claims sorted (' + PIT.firstTry + ' on the first throw). Evidence strength is not the same as truth: PROOF shows method and limits, CHECK might be true but is not shown yet, HYPE asks you to trust enthusiasm.';
+    c.toast('Claim Dunk complete · ' + PIT.firstTry + '/6 first try', 'ok');
+    if (!PIT.rewarded) { PIT.rewarded = true; note('pit', line); try { sessionStorage.setItem('otf_dunk_v5', JSON.stringify({ rewarded: true, firstTry: PIT.firstTry })); } catch (e) { /* ignore */ } }
+    for (const p of PIT.players) p.once?.('cheer');
+  }
+  function replay() {
+    if (PIT.held || PIT.pending || PIT.balls.some(b => b.state === 'fly')) return;
+    PIT.balls.forEach(b => { b.sorted = false; b.tries = 0; putBack(b, 'reset'); }); HOOPS.forEach(h => { h.count = 0; h.dots.forEach(m => { m.emissiveIntensity = 0; }); });
+    PIT.done = false; PIT.firstTry = 0; PIT.attempts = 0; PIT.score = [0, 0]; PIT.msg = ''; nextBall(0); PIT.board.invalidate();
+  }
+  function drawBoard(ctx, W, H, s) {
+    ctx.fillStyle = '#1d1726'; ctx.fillRect(0, 0, W, H);
+    const gr = ctx.createLinearGradient(0, 0, W, 0); palette.forEach((col, i) => gr.addColorStop(i / 3, col)); ctx.fillStyle = gr; ctx.fillRect(0, 0, W, 8);
+    c.txt(ctx, 'CLAIM DUNK', 26, 58, 40, { w: 800 }); c.txt(ctx, 'Throw each claim at what its evidence can support', 26, 96, 21, { color: '#f1c9d9', maxW: W - 52 });
+    const cw = (W - 52 - 20) / 3, ch = 58;
+    PIT.balls.forEach((b, i) => {
+      const x = 26 + (i % 3) * (cw + 10), y = 118 + Math.floor(i / 3) * (ch + 10), hp = HOOPS.find(h => h.id === b.claim.v);
+      ctx.fillStyle = b.sorted ? hp.color : 'rgba(255,255,255,.08)'; c.rrect(ctx, x, y, cw, ch, 12); ctx.fill();
+      c.txt(ctx, b.claim.short, x + 14, y + 26, 19, { w: 700, color: b.sorted ? '#17121d' : '#ffffff', maxW: cw - 28 });
+      c.txt(ctx, b.sorted ? '✓ ' + hp.label : (b.state === 'fly' ? 'in the air…' : 'to sort'), x + 14, y + 47, 15, { color: b.sorted ? '#17121d' : '#cdbfd8', maxW: cw - 28 });
+    });
+    const sorted = PIT.balls.filter(b => b.sorted).length;
+    if (PIT.done) { c.txt(ctx, 'Round complete · ' + PIT.firstTry + '/6 on the first throw', 26, H - 26, 21, { w: 700, color: '#bff5dc', maxW: W - 250 }); c.uiBtn(ctx, s, 'again', W - 206, H - 60, 180, 46, 'Play again', { onClick: () => replay() }); }
+    else c.txt(ctx, sorted + ' of 6 sorted · PROOF left · CHECK ahead · HYPE right', 26, H - 26, 20, { color: '#f7e8ef', maxW: W - 52 });
+  }
+  function drawConsole(ctx, W, H, s) {
+    ctx.fillStyle = '#211b29'; ctx.fillRect(0, 0, W, H);
+    c.txt(ctx, 'EDGE LAUNCHER', 22, 40, 26, { w: 800 }); c.txt(ctx, 'Same balls, same hoops. No throwing needed.', 22, 70, 17, { color: '#f1c9d9', maxW: W - 44 });
+    const b = PIT.balls.find(x => x.i === PIT.next);
+    if (!b) { c.txt(ctx, PIT.done ? 'All six sorted. Play again from the board.' : 'Every ball is in play — wait for it to land.', 22, 124, 20, { maxW: W - 44 }); return; }
+    c.uiBtn(ctx, s, 'prev', 18, 86, 54, 48, '‹', { onClick: () => nextBall(-1), kind: 'ghost', cue: 'Previous claim' }); c.uiBtn(ctx, s, 'next', W - 72, 86, 54, 48, '›', { onClick: () => nextBall(1), kind: 'ghost', cue: 'Next claim' });
+    c.txt(ctx, b.claim.claim, W / 2, 116, 21, { align: 'center', w: 700, maxW: W - 160 });
+    wrapTxt(ctx, 'Evidence: ' + b.claim.ev, W / 2, 150, W - 60, 17, 22, 2, { align: 'center', color: '#e9dbe6' });
+    const bw = (W - 44 - 24) / 3;
+    const busy = !!(PIT.held || PIT.pending || PIT.balls.some(x => x.state === 'fly'));
+    HOOPS.forEach((h, i) => c.uiBtn(ctx, s, 'hoop_' + h.id, 22 + i * (bw + 12), H - 104, bw, 84, h.label, { onClick: () => launchFromConsole(h), kind: 'light', disabled: busy, cue: 'Launch into ' + h.label }));
+  }
+  function handPos(out) {
+    if (isXR() && PIT.ctrl) return PIT.ctrl.getWorldPosition(out);
+    if (c.thirdPerson?.()) { const yw = c.player.yaw, fx = -Math.sin(yw), fz = -Math.cos(yw); return out.set(c.player.x + fx * .4 + Math.cos(yw) * .22, (c.ground ? c.ground(c.player.x, c.player.z) : 0) + 1.25, c.player.z + fz * .4 - Math.sin(yw) * .22); }
+    return out.copy(c.camera.localToWorld(V3(.3, -.3, -.8)));   // lower right, at a held-ball distance
+  }
+  let _pv = null, _pm = null;
+  function updatePreview() {
+    if (!_pm) { _pv = V3(); _pm = new c.THREE.Matrix4(); }
+    const b = PIT.held; if (!b) { PIT.preview.visible = false; return; }
+    let ray = null;
+    if (PIT.mode === 'drag') ray = PIT.aim; else if (PIT.mode === 'aim') { if (isXR() && PIT.ctrl) { const r = c.controllerRay(PIT.ctrl); ray = { o: r.o, d: r.d }; } else if (!(c.isTouch?.())) ray = c.aimRay?.(); }
+    if (!ray) { PIT.preview.visible = false; return; }
+    const { v } = aimSolve(b.pos, ray, PIT.mode === 'aim' && isXR() ? .85 : .9), p = b.pos.clone(), vel = v.clone(); let n = 0;
+    for (let i = 0; i < 28 && p.y > .25; i++) { for (let k = 0; k < 3; k++) { vel.y -= 9.81 * .018; p.addScaledVector(vel, .018); } _pm.makeTranslation(p.x, p.y, p.z); PIT.preview.setMatrixAt(n++, _pm); }
+    PIT.preview.count = n; PIT.preview.instanceMatrix.needsUpdate = true; PIT.preview.visible = n > 1;
   }
   function pitStep(dt) {
-    const T = c.THREE;
+    const T = c.THREE; if (!_pv) { _pv = V3(); _pm = new T.Matrix4(); }
+    if (PIT.pending) { PIT.pending.t -= dt; if (PIT.pending.t <= 0) { const { b, h } = PIT.pending; PIT.pending = null; launch(b, ballistic(b.pos, h.c.clone().add(V3(0, -.04, 0)))); } }
     for (const b of PIT.balls) {
-      if (b.state === 'held') {
-        if (isXR() && PIT.grabC) { const gp = PIT.grabC.getWorldPosition(V3()); b.pos.lerp(gp, .6); PIT.hist.push({ p: gp, t: clock }); if (PIT.hist.length > 8) PIT.hist.shift(); }
-        else { const cam = c.camera; b.pos.copy(cam.localToWorld(V3(.24, -.22, -.55))); }
+      if (b.state === 'held' && PIT.held === b) {
+        handPos(_pv); b.pos.lerp(_pv, isXR() ? .6 : 1); if (PIT.mode === 'grip') { PIT.hist.push({ p: _pv.clone(), t: clock }); if (PIT.hist.length > 8) PIT.hist.shift(); }
         b.mesh.position.copy(b.pos); continue;
       }
       if (b.state !== 'fly') continue;
       b.t += dt;
       for (let k = 0; k < 4; k++) {
         const h4 = dt / 4, prev = b.pos.clone(); b.vel.y -= 9.81 * h4; b.pos.addScaledVector(b.vel, h4);
-        // Score where the path actually crosses the rim plane (interpolated), not where the frame lands.
-        for (const hp of PIT.hoops) if (!b.scored && prev.y > hp.c.y && b.pos.y <= hp.c.y) { const f = (prev.y - hp.c.y) / Math.max(1e-6, prev.y - b.pos.y), cx = prev.x + (b.pos.x - prev.x) * f, cz = prev.z + (b.pos.z - prev.z) * f; if (Math.hypot(cx - hp.c.x, cz - hp.c.z) < .36) scoreBall(b, hp); }
+        // Score where the path actually crosses the rim plane (interpolated), once per flight.
+        for (const hp of HOOPS) if (!b.scored && prev.y > hp.c.y && b.pos.y <= hp.c.y) { const f = (prev.y - hp.c.y) / Math.max(1e-6, prev.y - b.pos.y), cx = prev.x + (b.pos.x - prev.x) * f, cz = prev.z + (b.pos.z - prev.z) * f; if (Math.hypot(cx - hp.c.x, cz - hp.c.z) < .36) score(b, hp); }
       }
       const dx = b.pos.x - PIT.x, dz = b.pos.z - PIT.z, r = Math.hypot(dx, dz), inside = r < PIT.R;
       const floor = (inside ? .48 : 0) + .135;
-      if (b.pos.y < floor) { b.pos.y = floor; b.vel.y = Math.abs(b.vel.y) * (inside ? .25 : .45); b.vel.x *= .7; b.vel.z *= .7; }
+      if (b.pos.y < floor) { if (!b.landed && inside) { PIT.splash.push({ x: dx, z: dz, t: 0 }); if (PIT.splash.length > 4) PIT.splash.shift(); } b.landed = true; b.pos.y = floor; b.vel.y = Math.abs(b.vel.y) * (inside ? .25 : .45); b.vel.x *= .7; b.vel.z *= .7; }
       if (b.pos.y < 1.2 && Math.abs(r - PIT.R) < .14) { const th = Math.atan2(dx, dz), onWall = arcs().some(([a0, a1]) => { const t = (th + Math.PI * 2) % (Math.PI * 2); return t > a0 && t < a1; }); if (onWall) { const nx = dx / r, nz = dz / r, vn = b.vel.x * nx + b.vel.z * nz; if ((inside && vn > 0) || (!inside && vn < 0)) { b.vel.x -= 1.6 * vn * nx; b.vel.z -= 1.6 * vn * nz; } } }
       b.mesh.position.copy(b.pos); b.mesh.rotation.x += b.vel.z * dt * 4; b.mesh.rotation.z -= b.vel.x * dt * 4;
       const resting = b.vel.lengthSq() < .09 && b.pos.y <= floor + .02;
-      if ((resting && b.t > 1.2) || b.t > 6 || Math.hypot(dx, dz) > 14) {
-        if (!b.scored) say('Missed. The ball is back on the rack — or sort the claims from the edge panel.');
-        resetBall(b);
+      if ((resting && b.t > 1.0) || b.t > 6 || Math.hypot(dx, dz) > 14) {
+        if (b.sorted) { b.state = 'sorted'; b.mesh.visible = false; }
+        else { if (!b.scored) { PIT.msg = 'Missed — the ball rolls back to the rack. Try again, or use the edge launcher.'; c.toast(PIT.msg); } putBack(b, 'miss'); }
+        PIT.board.invalidate(); if (PIT.next < 0) nextBall(0);
       }
     }
-    PIT.hoops.forEach((h, k) => { PIT.flash[k] = Math.max(0, PIT.flash[k] - dt); h.mat.emissiveIntensity = .6 + PIT.flash[k] * 2.2; });
+    if (PIT.held && Math.hypot(c.player.x - PIT.x, c.player.z - PIT.z) > 10 && !isXR()) putBack(PIT.held, 'left');
+    updatePreview();
+    if (PIT.held && isXR()) { const cm = PIT.card.mesh; cm.visible = true; cm.position.copy(PIT.held.pos).add(V3(0, .2, 0)); cm.lookAt(c.renderer.xr.getCamera().getWorldPosition(V3())); }
+    HOOPS.forEach(h => { h.flash = Math.max(0, h.flash - dt); h.mat.emissiveIntensity = .6 + h.flash * 2.2; });
     const near = Math.hypot(c.player.x - PIT.x, c.player.z - PIT.z) < 4.2;
-    if (PIT.deco && (near || PIT.balls.some(b => b.state === 'fly'))) {
+    PIT.splash.forEach(s => { s.t += dt; }); while (PIT.splash.length && PIT.splash[0].t > 1.2) PIT.splash.shift();
+    if (PIT.deco && (near || PIT.splash.length || PIT.balls.some(b => b.state === 'fly'))) {
       const m = new T.Matrix4(), amt = near ? .04 : .015;
-      PIT.decoPos.forEach((v, i) => { m.makeTranslation(v.x + Math.sin(clock * 2 + i) * amt, v.y + Math.abs(Math.sin(clock * 2 + i)) * amt, v.z); PIT.deco.setMatrixAt(i, m); });
+      PIT.decoPos.forEach((v, i) => {
+        let lift = 0; for (const s of PIT.splash) { const d = Math.hypot(v.x - s.x, v.z - s.z); if (d < .75) lift += .16 * Math.exp(-s.t * 4) * (1 - d / .75) * Math.abs(Math.sin(s.t * 14 + i)); }
+        m.makeTranslation(v.x + Math.sin(clock * 2 + i) * amt, v.y + Math.abs(Math.sin(clock * 2 + i)) * amt + lift, v.z); PIT.deco.setMatrixAt(i, m);
+      });
       PIT.deco.instanceMatrix.needsUpdate = true;
     }
   }
@@ -451,17 +637,14 @@
       if (!isXR()) $('startCoaster').focus();
     }
   }
-  let dunkIndex = 0;
   function renderDunk() {
-    const body = $('rideBody'), v = claims[dunkIndex % claims.length];
-    body.innerHTML = '<p>Walk into the pit from either side, pick a ball from the rack and throw it into the hoop its evidence can support. Prefer to stay at the edge? Sort the same claims here.</p><div class="dunk-court"><div>PROOF</div><span id="dunkBall"></span><div>HYPE</div></div><p class="dunk-claim">' + v.text + '</p><div class="btnrow"><button class="btn" id="dunkProof">Send to PROOF</button><button class="btn" id="dunkHype">Send to HYPE</button></div><p id="dunkResult" role="status"></p><button class="btn hidden" id="nextDunk">Next claim</button>';
-    const dunk = proof => {
-      $('dunkProof').disabled = $('dunkHype').disabled = true;
-      const ball = $('dunkBall'); ball.style.setProperty('--target', proof ? '-130px' : '130px'); ball.classList.add('shoot'); c.Sound.play('select');
-      const b = PIT.balls[dunkIndex % PIT.balls.length]; if (b && b.state === 'rack') { const h = PIT.hoops[proof ? 0 : 1].c; const from = b.home.clone(); const T = .95; const vel = V3((h.x - from.x) / T, (h.y - .03 - from.y + .5 * 9.81 * T * T) / T, (h.z - from.z) / T); PIT.held = b; b.state = 'held'; throwBall(vel); }
-      setTimeout(() => { $('dunkResult').textContent = (proof === v.proof ? 'Matched. ' : 'Try the ' + (v.proof ? 'PROOF' : 'HYPE') + ' hoop. ') + v.why; note('pit', 'Claim Dunk: ' + v.why); $('nextDunk').classList.remove('hidden'); }, reduced() ? 40 : 900);
-    };
-    $('dunkProof').onclick = () => dunk(true); $('dunkHype').onclick = () => dunk(false); $('nextDunk').onclick = () => { dunkIndex++; renderDunk(); };
+    const body = $('rideBody'), left = PIT.balls.filter(b => !b.sorted).length;
+    body.innerHTML = '<p>Six printed claim balls wait on the rack at the south mouth. Pick one up, read its evidence, and throw that same ball at the hoop its evidence can support: <b>PROOF</b> (left), <b>CHECK</b> (ahead: might be true, not shown yet) or <b>HYPE</b> (right).</p>'
+      + '<p class="ride-note">Mouse: press a ball, drag to aim, release (or click to hold, click to throw). Touch: drag from a ball and let go. Quest: squeeze and swing, or trigger to hold and trigger to throw. Prefer not to throw? The edge launcher beside the rack sends the same ball for you.</p>'
+      + '<p>' + (PIT.done ? 'Round complete. Play again from the board any time.' : left + ' of 6 claims still to sort.') + '</p><div class="btnrow"><button class="btn pri" id="dunkPlay">Walk in and play</button><button class="btn" id="dunkEdge">Use the edge launcher</button></div>';
+    $('dunkPlay').onclick = () => c.closeModal('dlgRide');
+    $('dunkEdge').onclick = () => { c.closeModal('dlgRide'); c.player.x = CONSOLE.x; c.player.z = CONSOLE.z + 1.35; c.player.yaw = 0; c.player.pitch = -.32; c.applyRig?.(1); };
+    if (!isXR()) $('dunkPlay').focus();
   }
 
   /* ======================= ride lifecycle ======================= */
@@ -606,24 +789,18 @@
 
   /* ======================= input hooks ======================= */
   function consumeActivate(res, source) {
-    if (!PIT.held || isXR()) return false;
-    const cam = c.camera, dir = V3(0, 0, -1).applyQuaternion(cam.getWorldQuaternion(new c.THREE.Quaternion()));
-    throwBall(dir.multiplyScalar(7.4).add(V3(0, 2.3, 0))); return true;
+    // A ball held in "aim" mode (after a click or tap) is thrown by the next click or tap, along what it pointed at.
+    if (!PIT.held || PIT.mode !== 'aim' || source === 'xr') return false;
+    const r = c.lastRay(); throwAlong({ o: r.o.clone(), d: r.d.clone() }, .9); return true;
   }
   function xrGrab(ctrl, down) {
-    if (down) {
-      if (PIT.held) return false;
-      const o = ctrl.getWorldPosition(V3()), d = V3(0, 0, -1).applyQuaternion(ctrl.getWorldQuaternion(new c.THREE.Quaternion()));
-      const rc = new c.THREE.Raycaster(o, d, 0, 4.5); const hits = rc.intersectObjects(PIT.balls.filter(b => b.state === 'rack').map(b => b.mesh), false);
-      if (!hits.length) return false;
-      const b = PIT.balls.find(x => x.mesh === hits[0].object); PIT.grabC = ctrl; PIT.hist = []; pickBall(b); return true;
-    }
-    if (PIT.held && PIT.grabC === ctrl) {
-      const h = PIT.hist, a = h[0], b = h[h.length - 1]; let v = V3(0, 1.5, -3);
-      if (a && b && b.t > a.t) v = b.p.clone().sub(a.p).multiplyScalar(1.35 / (b.t - a.t));
-      PIT.grabC = null; throwBall(v, .55); return true;
-    }
-    return false;
+    // Trigger: hold a ball (aim mode) and trigger again to throw along the ray. Squeeze-and-swing is handled by the ball's drag.
+    if (!down) return false;
+    if (PIT.held && PIT.mode === 'aim' && PIT.ctrl === ctrl) { const r = c.controllerRay(ctrl); throwAlong({ o: r.o, d: r.d }, .85); return true; }
+    if (PIT.held) return false;
+    const r = c.controllerRay(ctrl), rc = new c.THREE.Raycaster(r.o, r.d, 0, 4.5), hits = rc.intersectObjects(PIT.balls.filter(b => b.state === 'rack').map(b => b.mesh), false);
+    if (!hits.length) return false;
+    const b = PIT.balls.find(x => x.mesh === hits[0].object); return pickBall(b, 'aim', ctrl);
   }
 
   function install(ctx) {
@@ -631,7 +808,7 @@
     $('btnFireworks').onclick = () => { if (c.S.ui.modal) return; stop(); start('fireworks', true); };
     buildClaw(); buildFall(); buildPit(); buildCoaster(); contentSpots();
     // One draw call per material for each ride's static structure.
-    if (c.bakeStatic) for (const n of ['ride_collab', 'ride_fall', 'ride_pit', 'pit_rack', 'ride_coaster', 'coaster_station']) c.bakeStatic(c.WORLD.getObjectByName(n), n + '_baked');
+    if (c.bakeStatic) for (const n of ['ride_collab', 'ride_fall', 'ride_pit', 'pit_rack', 'dunk_console', 'ride_coaster', 'coaster_station']) c.bakeStatic(c.WORLD.getObjectByName(n), n + '_baked');
     for (const [id, r] of Object.entries(RIDES)) { c.PLACES[id] = { en: r.label, hi: r.hi }; c.ZONES.unshift({ id, r: r.region }); }
     c.ZONES.unshift({ id: 'coaster', r: [-21.9, -24.8, -20.3, -19.4] });
     // Two pit players so the ball pit reads as a place people actually play in.
@@ -668,7 +845,7 @@
     pins: () => Object.entries(RIDES).map(([id, r]) => ({ id, x: r.pin.x, z: r.pin.z })),
     regionAt, regions: () => Object.fromEntries(Object.entries(RIDES).map(([k, r]) => [k, { region: r.region, arrive: r.arrive }])),
     get active() { return active; },
-    debug: () => ({ coasterLength: +CO.L.toFixed(1), rideSeconds: CO.table ? +CO.table.T.toFixed(1) : 0, clearance: CO.clearance, holding: !!PIT.held, fall: FA.phase, score: PIT.score.slice() }),
+    debug: () => ({ coasterLength: +CO.L.toFixed(1), rideSeconds: CO.table ? +CO.table.T.toFixed(1) : 0, clearance: CO.clearance, holding: !!PIT.held, fall: FA.phase, score: PIT.score.slice(), dunk: { mode: PIT.mode, sorted: PIT.balls.filter(b => b.sorted).length, firstTry: PIT.firstTry, attempts: PIT.attempts, done: PIT.done, next: PIT.next, states: PIT.balls.map(b => b.state) } }),
     _pit: PIT, _co: CO, _fa: FA,
   };
 })();

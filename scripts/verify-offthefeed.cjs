@@ -55,8 +55,13 @@ const fs = require('fs');
 
     // Ball pit: throwable balls score in the right hoop; the edge panel is an accessible alternative.
     await go('pit'); await ev(() => TrustArcade.teleport(-1.2, -12.6, 0)); await advance(.2);
-    await ev(() => { const P = TrustRides._pit; P.balls[0].mesh.userData.interact.onClick(); TrustArcade.lookAt(-3.35, 3.2, -16); TrustArcade.tick(2); TrustArcade.clickCenter(); });
-    await advance(2.5); ok('ball pit: thrown proof claim lands in PROOF', (await ev(() => TrustRides.debug().score))[0] >= 1);
+    // Real mouse: press the printed claim ball, drag to the PROOF hoop on screen, release (same path as touch and Quest).
+    await ev(() => { TrustArcade.teleport(-0.6, -9.6, 0.32); const b = TrustRides._pit.balls[0].mesh.position, h = TrustRides._pit.hoops[0].c; TrustArcade.lookAt(b.x * .55 + h.x * .45, b.y * .55 + h.y * .45, b.z * .55 + h.z * .45); TrustArcade.tick(3, 1 / 30, true); });
+    { const pb = await ev(() => { const b = TrustRides._pit.balls[0].mesh.position; return TrustArcade.project(b.x, b.y, b.z); }), ph = await ev(() => { const h = TrustRides._pit.hoops[0].c; return TrustArcade.project(h.x, h.y, h.z); });
+      await page.mouse.move(pb.x, pb.y); await page.mouse.down(); await ev(() => TrustArcade.tick(2, 1 / 30, true));
+      for (let k = 1; k <= 6; k++) { await page.mouse.move(pb.x + (ph.x - pb.x) * k / 6, pb.y + (ph.y - pb.y) * k / 6); await ev(() => TrustArcade.tick(1, 1 / 30, true)); }
+      await page.mouse.up(); }
+    await advance(3); ok('ball pit: a ball dragged at PROOF with the mouse is sorted there', (await ev(() => TrustRides.debug().dunk)).sorted >= 1);
 
     // Six activities: complete each through the step API, stamps + artifacts once.
     const plans = { fashion: [0, 1, 0, 1, 'next', 0, 1, -3, 0, -3, 2, -3, 'next', 1, 1, 'next', 0, 2, 'next', 1], food: [0, 1, 2, 'next', 1, 0, 1, 2, 'next', 2], beauty: [0, 'next', 0, 'next', 0, 'next', 0, 3, 'next', 0, 2, 'next', 0], fitness: [1, 0, 1, 'next', -2.5, 0, 0, -2.5], travel: [0, 'next', 0, 2, 1, 'next', 0, 2], education: [0, 0, 0, 0, 'next', 1, 1, 0, 1, 'next', 1] };
