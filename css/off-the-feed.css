@@ -99,3 +99,16 @@ body:has(#clawStrip:not(.hidden)) #cue{display:none}
 .drink-choice{display:inline-flex;flex-direction:column;align-items:center;gap:4px;min-width:110px}
 .drink-choice img{width:56px;height:56px;object-fit:contain}
 .pack-flatlay{display:block;width:100%;aspect-ratio:16/7;object-fit:cover;border-radius:12px;margin:4px 0 10px}
+.drink-chips [hidden]{display:none!important}
+#loungeInvite{position:fixed;bottom:110px;left:50%;transform:translateX(-50%);z-index:39;max-width:90vw}
+#loungeChat{position:fixed;right:16px;bottom:85px;width:min(430px,calc(100vw - 32px));max-height:60dvh;overflow:auto;overscroll-behavior:contain;background:#241c2c;color:var(--paper);border:1px solid var(--line);border-top:3px solid #e992ae;border-radius:20px;padding:18px;z-index:45}
+#loungeChat small{color:#f2c69c;font-weight:700;letter-spacing:.08em}
+#loungePeople{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+#loungePeople .btn{font-size:12px;padding:8px}
+#loungePeople [aria-pressed=true]{border-color:#f2c69c;background:#60404f}
+#loungeQuestions{display:grid;gap:7px;margin:12px 0}
+#loungeQuestions .btn{text-align:left;font-size:13px;min-height:42px}
+#loungeReply{font-size:14px;line-height:1.5}
+#loungeStand{width:100%;min-height:44px}
+body.lounge-seated #touchUI,body.lounge-seated #hint,body.lounge-seated #socialAction,body.lounge-seated #contentCapture{display:none!important}
+@media(max-width:760px){#loungeChat{left:8px;right:8px;bottom:8px;width:auto;max-height:55dvh}#loungeInvite{bottom:190px}body.lounge-seated #quickZoneNav{display:none!important}}

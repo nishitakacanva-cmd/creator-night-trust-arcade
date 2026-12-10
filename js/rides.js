@@ -806,7 +806,7 @@
     $('exitRide').textContent = id === 'fireworks' ? 'Return to festival · Esc' : 'Exit ride · Esc';
     $('rideHUD').classList.remove('hidden'); $('rideLaunch').classList.add('hidden'); document.body.classList.add('riding');
     if (xr) { const ui = ensureExitUI(); ui.scr.invalidate(); }
-    if (id === 'fireworks') { c.fireworks(); if (!xr) c.Shot.enter([0, 3, -12], [0, 25, -34]); say('Creator Night · Fireworks and drone finale'); }
+    if (id === 'fireworks') { c.fireworks(); if (!xr) { c.camera.fov=70;c.camera.updateProjectionMatrix();c.Shot.enter([0, 6, 18], [0, 29, -43]); } say('Creator Night · Fireworks and drone finale'); }
     else if (id === 'coaster') {
       CO.run = null; CO.s = 0; placePod(0); CO.bar.rotation.x = -1.15; CO.table = coasterTable(xr); active.T = CO.table.T;
       if (!xr) { c.camera.fov = 74; c.camera.updateProjectionMatrix(); c.Shot.enter([0, 0, 0], [0, 0, -1]); }
@@ -824,7 +824,7 @@
   function stop() {
     if (!active) return;
     const { id, fov, xr } = active; const was = active; active = null;
-    if (!xr) { c.Shot.exit(); if (id === 'coaster') { c.camera.fov = fov; c.camera.updateProjectionMatrix(); } }
+    if (!xr) { c.Shot.exit(); if (id === 'coaster' || id === 'fireworks') { c.camera.fov = fov; c.camera.updateProjectionMatrix(); } }
     c.stopMotion(); c.S.ui.modal = null;
     if (CO.deck) CO.deck.visible = false;
     if (id === 'coaster') { CO.s = 0; placePod(0); CO.bar.rotation.x = -1.15; disembark(xr, was, { x: -21.1, z: -21.6, yaw: Math.PI / 2, y: 2.68 }); note('coaster', 'Hype Coaster: emotional momentum creates interest. An evidence check supports a grounded decision.'); }

@@ -167,7 +167,10 @@
         { kind: 'disc', x: cx - 3.2, z: cz + .15, r: .34, y: .885, name: 'the table' },
         { kind: 'disc', x: cx + 1.6, z: cz + 1.0, r: .34, y: .885, name: 'the table' },
       ];
-      this.pickup = new THREE.Vector3(sx - .35, 1.17, sz + .26);
+      this.pickup = new THREE.Vector3(sx - .35, 1.182, sz - .12);
+      ctx.TRAVEL.chai={x:sx-.35,z:sz+2.2,yaw:0,pitch:-.32};
+      const tray=ctx.mesh(new THREE.CylinderGeometry(.18,.18,.012,24),ctx.std('#e8cf9e',{roughness:.55}),ctx.WORLD,this.pickup.x,1.175,this.pickup.z);tray.name='drink_pickup_tray';tray.raycast=()=>{};
+      const label=textScreen('cafe_pickup_label',.85,.22,(c,w,h)=>{c.fillStyle='#241c2c';c.fillRect(0,0,w,h);ctx.txt(c,'PICK UP HERE',w/2,h*.65,h*.33,{w:800,align:'center',color:'#d9f1b7',maxW:w-10})},ctx.WORLD,this.pickup.x,.95,sz+.51);
       const ring = new THREE.Mesh(new THREE.RingGeometry(.055, .075, 32), new THREE.MeshBasicMaterial({ color: '#7af0a8', transparent: true, opacity: .9, depthWrite: false, toneMapped: false })); ring.rotation.x = -Math.PI / 2; ring.visible = false; ring.raycast = () => {}; ring.userData.noCull = true; ctx.WORLD.add(ring); this.preview = ring;
       // Cup return bin at the end of the counter.
       const bin = new THREE.Group(); bin.position.set(30.75, .14, 25.05); ctx.WORLD.add(bin); bin.name = 'cup_return';
@@ -222,17 +225,18 @@
     },
     chips() {
       const el = document.createElement('div'); el.id = 'drinkChips'; el.className = 'drink-chips hidden'; el.setAttribute('role', 'group'); el.setAttribute('aria-label', 'Your drink');
-      el.innerHTML = '<span id="drinkName"></span><button type="button" data-a="sip" class="btn">Sip</button><button type="button" data-a="down" class="btn">Put down</button><button type="button" data-a="ret" class="btn">Return cup</button>';
-      document.body.append(el); el.querySelector('[data-a=sip]').onclick = () => this.sip(); el.querySelector('[data-a=down]').onclick = () => this.putDownNearest(); el.querySelector('[data-a=ret]').onclick = () => { const d = Math.hypot(ctx.player.x - 30.75, ctx.player.z - 25.05); if (d < 3) this.returnCup(); else ctx.toast('The cup bin is at the end of the Caffeine Corner counter.'); };
+      el.innerHTML = '<span id="drinkName"></span><button type="button" data-a="pick" class="btn pri">Pick up your cup</button><button type="button" data-a="sip" class="btn">Sip</button><button type="button" data-a="down" class="btn">Put down</button><button type="button" data-a="ret" class="btn">Return cup</button>';
+      document.body.append(el);el.querySelector('[data-a=pick]').onclick=()=>{if(Math.hypot(ctx.player.x-this.g.position.x,ctx.player.z-this.g.position.z)<2.8)this.take();else ctx.toast('Move closer to your cup on the pickup tray.')}; el.querySelector('[data-a=sip]').onclick = () => this.sip(); el.querySelector('[data-a=down]').onclick = () => this.putDownNearest(); el.querySelector('[data-a=ret]').onclick = () => { const d = Math.hypot(ctx.player.x - 30.75, ctx.player.z - 25.05); if (d < 3) this.returnCup(); else ctx.toast('The cup bin is at the end of the Caffeine Corner counter.'); };
     },
     syncChips() {
-      const el = $('drinkChips'); if (!el) return; const on = this.state === 'held' && !ctx.XRS?.active && !ctx.S.ui.modal; el.classList.toggle('hidden', !on); if (!on) return;
+      const el = $('drinkChips'); if (!el) return;const held=this.state==='held',ready=['prepared','placed'].includes(this.state)&&this.g.visible&&Math.hypot(ctx.player.x-this.g.position.x,ctx.player.z-this.g.position.z)<2.8; const on = (held||ready) && !ctx.XRS?.active && !ctx.S.ui.modal; el.classList.toggle('hidden', !on); if (!on) return;
+      el.querySelector('[data-a=pick]').hidden=!ready;el.querySelector('[data-a=pick]').textContent='Pick up your '+(this.item?.name||'cup').toLowerCase();for(const a of ['sip','down','ret'])el.querySelector('[data-a='+a+']').hidden=!held;
       $('drinkName').textContent = this.item.name + (this.sips >= this.MAX ? ' · empty' : ' · ' + (this.MAX - this.sips) + ' sips left');
       el.querySelector('[data-a=sip]').disabled = this.sips >= this.MAX;
     },
     update(dt) {
       if (this.state === 'ordered') { this.t -= dt; if (this.t <= 0) { this.state = 'prepared'; this.placeAt(this.pickup); ctx.Sound.play('ding'); ctx.toast('Your ' + this.item.name.toLowerCase() + ' is ready on the counter.', 'ok'); this.save(); } }
-      if (this.state !== 'held') { this.preview.visible = false; this.fp.visible = false; return; }
+      if (this.state !== 'held') { const ready=['prepared','placed'].includes(this.state)&&!ctx.S.ui.modal&&Math.hypot(ctx.player.x-this.g.position.x,ctx.player.z-this.g.position.z)<5;this.preview.visible=ready;if(ready)this.preview.position.set(this.g.position.x,this.g.position.y+.006,this.g.position.z);this.fp.visible=false;this.syncChips();return; }
       const xr = !!ctx.XRS?.active, firstPerson = !xr && (!ctx.activeCam || ctx.activeCam() === ctx.camera);
       this.sipT = Math.max(0, this.sipT - dt); const k = this.sipT > 0 ? Math.sin((1 - this.sipT / .9) * Math.PI) : 0;
       this.fp.visible = firstPerson && !ctx.S.ui.modal; this.fp.position.set(.21 - .17 * k, -.21 + .12 * k, -.44 + .22 * k); this.fp.rotation.set(.35 * k, 0, -.15 * k);

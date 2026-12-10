@@ -175,7 +175,7 @@ body.shotmode #hud,body.shotmode #reticle,body.shotmode #VRButton{display:none!i
 }
 </style>
 <link rel="stylesheet" href="css/social-spaces.css?v=5.0.0">
-<link rel="stylesheet" href="css/off-the-feed.css?v=5.1.0">
+<link rel="stylesheet" href="css/off-the-feed.css?v=5.1.1">
 </head>
 <body>
 <div id="stage"></div>
@@ -2324,7 +2324,10 @@ function buildChai() {
   STATIC.add(tiledBoxGeo(10, 0.14, 8.4, 2.4), MAT.deck, new THREE.Matrix4().makeTranslation(c.cx, 0.07, c.cz)); addPlatform(c.x0, c.z0, c.x1, c.z1, 0.14);
   // stall: counter, canopy, kettle on coals
   const sx = c.cx + 2.6, sz = c.cz - 2.6;
-  STATIC.box(MAT.terracotta, 3.8, 1.0, 0.9, sx, 0.64, sz); STATIC.box(MAT.deck, 3.9, 0.04, 1.0, sx, 1.15, sz);   // terracotta front, timber top (visual pack ref 09) colBox(sx - 2.0, sz - 0.5, sx + 2.0, sz + 0.5, 'chaiCounter');
+  STATIC.box(MAT.terracotta, 3.8, 1.0, 0.9, sx, 0.64, sz); STATIC.box(MAT.deck, 3.9, 0.04, 1.0, sx, 1.15, sz);
+  colBox(sx-1.95,sz-.5,sx+1.95,sz+.5,'chaiCounter');
+  colBox(sx-1.9,sz-1.48,sx+1.9,sz-1.32,'cafeBackWall');
+  for(const s of [-1,1])colCircle(sx+s*1.85,sz+.55,.1,'cafeCanopyPole');
   STATIC.box(MAT.plum, 3.8, 2.3, 0.15, sx, 2.3, sz - 1.4); for (const s of [-1, 1]) STATIC.cyl(MAT.alu, 0.04, 0.04, 2.9, sx + s * 1.85, 1.6, sz + 0.55);
   const awn = canvasTex(512, 64, (cc, w, h) => { for (let i = 0; i < 16; i++) { cc.fillStyle = i % 2 ? '#fff4e6' : '#E1306C'; cc.fillRect(i * w / 16, 0, w / 16, h); } });
   STATIC.add(boxGeo(4.2, 0.05, 1.6), std('#ffffff', { map: awn, roughness: 0.8 }), new THREE.Matrix4().compose(new THREE.Vector3(sx, 3.05, sz + 0.1), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.22, 0, 0)), new THREE.Vector3(1, 1, 1)));
@@ -3030,12 +3033,12 @@ const Show = {
   },
   async runFinale(tok) {
     this.lower = { who: '', text: L(SHOW_NAMES.finale) }; FX.drones.start();
-    FX.burst(-22,25,-32,new THREE.Color(PALETTE.pink));FX.burst(22,28,-34,new THREE.Color(PALETTE.amber));
+    FX.burst(-8,29,-40,new THREE.Color('#ff79c6'),'peony');FX.burst(8,33,-43,new THREE.Color('#ffe3a1'),'ring');FX.burst(0,39,-46,new THREE.Color('#b9a0ff'),'willow');
     for (let k = 0; k < 30; k++) {
       if (!this.alive(tok)) return;
-      if (k % 2 === 0 || k > 22) FX.shell((k%4<2?-1:1)*(16+Math.random()*12), -33 - Math.random()*4, 13);
-      if (k > 24) FX.shell((k%2?-1:1)*(15+Math.random()*14),-32,15);
-      if (!(await this.wait(1, tok))) return;
+      FX.shell(Math.sin(k*2.4)*11, -40-Math.random()*6, 13+(k%3)*2);
+      if (k > 23 || k%4===3) FX.shell(-Math.sin(k*2.4)*9,-43,16);
+      if (!(await this.wait(k>23?.7:.95, tok))) return;
     }
     applause(5);
   },
@@ -3108,16 +3111,27 @@ function updateIMAG() {
 const FX = {
   init() {
     const mk = (n, size, tex) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3).fill(-9999), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); const m = new THREE.PointsMaterial({ size, vertexColors: true, map: tex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, fog: false }); const p = new THREE.Points(g, m); p.frustumCulled = false; noRay(p); scene.add(p); return p; };
-    this.fw = { pts: mk(2600, 0.9, TEX.dot), vel: new Float32Array(2600 * 3), life: new Float32Array(2600), base: new Float32Array(2600 * 3), next: 0, n: 2600, shells: [] };
+    this.fw = { pts: mk(2600, 0.45, TEX.dot), vel: new Float32Array(2600 * 3), life: new Float32Array(2600), base: new Float32Array(2600 * 3), next: 0, n: 2600, shells: [] };
+    this.fw.pts.name='firework_sparks';this.fw.bursts=0;
+    const tails=new THREE.BufferGeometry();tails.setAttribute('position',new THREE.BufferAttribute(new Float32Array(2600*6).fill(-9999),3).setUsage(THREE.DynamicDrawUsage));tails.setAttribute('color',new THREE.BufferAttribute(new Float32Array(2600*6),3).setUsage(THREE.DynamicDrawUsage));
+    this.fw.tails=new THREE.LineSegments(tails,new THREE.LineBasicMaterial({vertexColors:true,transparent:true,opacity:.72,blending:THREE.AdditiveBlending,depthWrite:false,toneMapped:false,fog:false}));this.fw.tails.name='firework_trails';this.fw.tails.frustumCulled=false;noRay(this.fw.tails);scene.add(this.fw.tails);
     this.cf = { pts: mk(900, 0.12, null), vel: new Float32Array(900 * 3), life: new Float32Array(900), base: new Float32Array(900 * 3), next: 0, n: 900 };
     this.cf.pts.material.blending = THREE.NormalBlending; this.cf.pts.material.toneMapped = true;
     this.drones.init();
   },
   emit(sys, x, y, z, vx, vy, vz, col, life) { const i = sys.next; sys.next = (sys.next + 1) % sys.n; const P = sys.pts.geometry.attributes.position.array; P[i * 3] = x; P[i * 3 + 1] = y; P[i * 3 + 2] = z; sys.vel[i * 3] = vx; sys.vel[i * 3 + 1] = vy; sys.vel[i * 3 + 2] = vz; sys.life[i] = life; sys.base[i * 3] = col.r; sys.base[i * 3 + 1] = col.g; sys.base[i * 3 + 2] = col.b; },
-  shell(x, z, y = 2) { this.fw.shells.push({ x, z, y, vy: 18 + Math.random() * 5, col: new THREE.Color([PALETTE.pink, PALETTE.amber, PALETTE.purple, PALETTE.orange, '#ffffff', '#7af0ff'][(Math.random() * 6) | 0]) }); Sound.launch({ x, y: 2, z }); },
-  burst(x, y, z, col) {
-    const n = 220, c2 = col.clone().multiplyScalar(4);
-    for (let k = 0; k < n; k++) { const u = Math.random() * 2 - 1, a = Math.random() * Math.PI * 2, r = Math.sqrt(1 - u * u), sp = 11 + Math.random() * 4; this.emit(this.fw, x, y, z, r * Math.cos(a) * sp, u * sp, r * Math.sin(a) * sp, c2, 1.8 + Math.random() * 0.8); }
+  shell(x, z, y = 2) { this.fw.shells.push({ x, z, y, vy: 18 + Math.random() * 5, col: new THREE.Color(['#ff79c6','#ffe3a1','#b9a0ff','#ff9c79','#ffffff','#7af0ff'][(Math.random() * 6) | 0]) }); Sound.launch({ x, y, z }); },
+  burst(x, y, z, col, style) {
+    style=style||['peony','ring','willow'][this.fw.bursts%3];this.fw.bursts++;
+    const n=style==='ring'?130:190,c2=col.clone().multiplyScalar(1.6);
+    for(let k=0;k<n;k++){
+      const u=1-2*(k+.5)/n,a=k*2.399963,r=Math.sqrt(1-u*u),sp=style==='willow'?6+Math.random()*3:9+Math.random()*2;
+      const vx=style==='ring'?Math.cos(k/n*Math.PI*2)*10:r*Math.cos(a)*sp;
+      const vy=style==='ring'?Math.sin(k/n*Math.PI*2)*10:u*sp+(style==='willow'?3:1);
+      const vz=style==='ring'?(Math.random()-.5)*2:r*Math.sin(a)*sp;
+      const color=k%13===0?new THREE.Color(2,1.8,1.3):c2;
+      this.emit(this.fw,x,y,z,vx,vy,vz,color,(style==='willow'?3.1:2.3)+Math.random()*.7);
+    }
     Sound.firework({ x, y, z }); LightShow.flash = Math.min(1, LightShow.flash + 0.5); LIGHTS.hemi.color.lerp(col, 0.3);
   },
   confetti(x, z) { const cols = [PALETTE.pink, PALETTE.amber, PALETTE.purple, '#ffffff', PALETTE.orange].map(c => new THREE.Color(c)); for (let k = 0; k < 260; k++) this.emit(this.cf, x + (Math.random() - 0.5) * 3, 9.5 + Math.random() * 1.5, z + (Math.random() - 0.5) * 2.5, (Math.random() - 0.5) * 2, -1 - Math.random(), (Math.random() - 0.5) * 2, cols[k % 5], 5 + Math.random() * 2); },
@@ -3128,15 +3142,17 @@ const FX = {
       const P = sys.pts.geometry.attributes.position.array, C = sys.pts.geometry.attributes.color.array; let any = false;
       for (let i = 0; i < sys.n; i++) {
         if (sys.life[i] <= 0) continue; any = true; sys.life[i] -= dt;
-        if (sys.life[i] <= 0) { P[i * 3 + 1] = -9999; continue; }
-        sys.vel[i * 3 + 1] -= g * dt; for (let k = 0; k < 3; k++) sys.vel[i * 3 + k] *= drag;
+        if (sys.life[i] <= 0) { P[i * 3 + 1] = -9999; if(sys.tails)sys.tails.geometry.attributes.color.array.fill(0,i*6,i*6+6); continue; }
+        sys.vel[i * 3 + 1] -= g * dt; const damping=Math.pow(drag,dt*60);for (let k = 0; k < 3; k++) sys.vel[i * 3 + k] *= damping;
         if (flutter) { sys.vel[i * 3] += Math.sin(Show.elapsed * 3 + i) * 0.05; sys.vel[i * 3 + 1] = Math.max(sys.vel[i * 3 + 1], -1.6); }
         for (let k = 0; k < 3; k++) P[i * 3 + k] += sys.vel[i * 3 + k] * dt;
-        const f = flutter ? 1 : Math.min(1, sys.life[i] / 1.2) * (0.7 + 0.3 * Math.random());
+        const f = flutter ? 1 : Math.min(1, sys.life[i] / 1.1) * (.85+.15*Math.sin(i*1.7+Show.elapsed*15));
         for (let k = 0; k < 3; k++) C[i * 3 + k] = sys.base[i * 3 + k] * f;
+        if(sys.tails){const TP=sys.tails.geometry.attributes.position.array,TC=sys.tails.geometry.attributes.color.array;for(let k=0;k<3;k++){TP[i*6+k]=P[i*3+k]-sys.vel[i*3+k]*(.12+(i%4)*.035);TP[i*6+3+k]=P[i*3+k];TC[i*6+k]=C[i*3+k]*.08;TC[i*6+3+k]=C[i*3+k]*.8;}}
         if (flutter && P[i * 3 + 1] < groundAt(P[i * 3], P[i * 3 + 2]) + 0.02) { sys.vel[i * 3] = sys.vel[i * 3 + 1] = sys.vel[i * 3 + 2] = 0; P[i * 3 + 1] = groundAt(P[i * 3], P[i * 3 + 2]) + 0.02; }
       }
       if (any || sys.dirty) { sys.pts.geometry.attributes.position.needsUpdate = true; sys.pts.geometry.attributes.color.needsUpdate = true; sys.dirty = any; }
+      if(sys.tails){sys.tails.visible=any;sys.tails.geometry.attributes.position.needsUpdate=true;sys.tails.geometry.attributes.color.needsUpdate=true;}
     }
     LIGHTS.hemi.color.lerp(new THREE.Color('#3a4a86'), 0.05);
     this.drones.update(dt);
@@ -4061,12 +4077,13 @@ function drawMapDialog() {
 }
 let _isTraveling = false;
 async function fastTravel(t) {
+  Lounge.stand(true);
   Manip.cancel(); Held.drop('travel'); window.TrustRides?.stop();
   if (_isTraveling) return; _isTraveling = true;
   try {
     const f = $('fade'); f.style.opacity = '1'; Sound.play('whoosh'); await wait(0.3);
     if (XRS.active) { camera.getWorldPosition(_hp); rig.position.x += t.x - _hp.x; rig.position.z += t.z - _hp.z; }
-    else { player.x = t.x; player.z = t.z; player.yaw = t.yaw; player.pitch = -0.04; player.vx = player.vz = player.scrollV = 0; lookQ.x = lookQ.y = 0; }
+    else { player.x = t.x; player.z = t.z; player.yaw = t.yaw; player.pitch = t.pitch ?? -0.04; player.vx = player.vz = player.scrollV = 0; lookQ.x = lookQ.y = 0; }
     updateLightBudget(); Tour.stop(true); await wait(0.1); f.style.opacity = '0'; Sound.play('teleport');
     if(t.ride&&!XRS.active&&!S.ui.modal)window.TrustRides?.open(t.ride);
   } finally { _isTraveling = false; }
@@ -4130,6 +4147,36 @@ function bindUI() {
    PLAYER · INPUT · PICKING · ZONES · GUIDED TOUR · WEBXR
    ============================================================================ */
 const player = { x: START.x, z: START.z, yaw: START.yaw, pitch: -0.03, vx: 0, vz: 0, eye: EYE, foot: 0, scrollV: 0, moving: false };
+const Lounge = {
+  seated:false,selected:'extra6',seat:null,back:null,
+  topics:[
+    ['How do you handle a gifted collab?','I say it was gifted where people can see it. Then I explain what I actually tried — a gift does not buy a positive review.'],
+    ['What if the product disappoints?','I describe what happened and the conditions. If I recommended it earlier, I attach a visible update rather than quietly deleting the problem.'],
+    ['What makes you trust another creator?','Specific details, useful limitations and a source I can check. Lots of reposts can still come from the same original story.']
+  ],
+  install(){
+    const invite=document.createElement('button');invite.id='loungeInvite';invite.className='btn pri hidden';invite.textContent='Sit and chat with the creators';invite.onclick=()=>this.sit();document.body.append(invite);
+    const panel=document.createElement('section');panel.id='loungeChat';panel.className='hidden';panel.setAttribute('aria-label','Creator lounge conversation');
+    panel.innerHTML='<small>CREATOR LOUNGE · TAKE A SEAT</small><div id="loungePeople"></div><p id="loungeReply" role="status">Pick a creator and ask a question.</p><div id="loungeQuestions"></div><button id="loungeStand" class="btn" aria-label="Close lounge conversation and stand up">Stand up · leave seat</button>';document.body.append(panel);
+    for(const key of ['extra6','extra7','extra8']){const p=PEOPLE_BY[key];if(!p)continue;const b=document.createElement('button');b.className='btn';b.textContent='Talk to '+p.name;b.dataset.creator=key;b.onclick=()=>this.choose(key);$('loungePeople').append(b);if(p.model)setInteractable(p.model,{cue:()=> 'Sit and chat with '+p.name,onClick:()=>{if(!this.seated)this.sit();this.choose(key)},reach:5});}
+    this.topics.forEach(([q],i)=>{const b=document.createElement('button');b.className='btn';b.textContent=q;b.dataset.topic=i;b.onclick=()=>this.ask(i);$('loungeQuestions').append(b)});$('loungeStand').onclick=()=>this.stand();
+    for(const s of REFS.loungeSeats){const hit=mesh(boxGeo(1.7,.16,.75),MAT.hidden,WORLD,s.x,.64,s.z);hit.rotation.y=s.ry;setInteractable(hit,{cue:()=> 'Sit with the creators',onClick:()=>this.sit(s),reach:3.5});}
+  },
+  sit(wanted){
+    if(this.seated||S.ui.modal||Shot.active)return;
+    const free=REFS.loungeSeats.filter(s=>!PEOPLE.some(p=>p!==Self.p&&p.seated&&Math.hypot(p.pos.x-s.x,p.pos.z-s.z)<1));
+    const s=free.includes(wanted)?wanted:free.sort((a,b)=>Math.hypot(a.x-player.x,a.z-player.z)-Math.hypot(b.x-player.x,b.z-player.z))[0];if(!s)return;
+    Held.drop('seat');Manip.cancel();Tour.stop(true);keys.clear();player.vx=player.vz=player.scrollV=0;
+    this.back={x:player.x,z:player.z,yaw:player.yaw,pitch:player.pitch};this.seat=s;this.seated=true;
+    if(XRS.active){camera.getWorldPosition(_hp);rig.position.x+=s.x-_hp.x;rig.position.z+=s.z-_hp.z;}else{player.x=s.x;player.z=s.z;player.eye=1.12;}
+    if(Self.p){Self.p.seated=true;Self.p.sitY=-.02;Self.p.busy=0;Self.p.setBase('sit');}
+    document.body.classList.add('lounge-seated');$('loungeChat').classList.remove('hidden');if(XRS.active){$('loungeChat').classList.add('modal');S.ui.modal='loungeChat';}$('loungeInvite').classList.add('hidden');this.choose(this.selected);Sound.play('select');applyRig(1);logEvent('lounge_sit',{});
+  },
+  choose(key){this.selected=key;const p=PEOPLE_BY[key];if(!p)return;document.querySelectorAll('#loungePeople button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.creator===key)));$('loungeReply').textContent=p.name+': “Hey! Grab a seat. What would you like to talk about?”';if(!XRS.active&&this.seated){player.yaw=Math.atan2(-(p.pos.x-player.x),-(p.pos.z-player.z));player.pitch=-.04;}p.once('sitTalk');p.say('Hey! What would you like to talk about?',4);},
+  ask(i){const p=PEOPLE_BY[this.selected];if(!p||!this.topics[i])return;const answer=this.topics[i][1];$('loungeReply').textContent=p.name+': '+answer;p.faceTo(playerPos().x,playerPos().z);p.once('sitTalk');p.say(answer,9);Self.p?.once('sitTalk');window.TrustLabs?.recordNote?.('lounge',this.topics[i][0]+' '+answer);Sound.play('select');logEvent('lounge_question',{topic:i,creator:p.key});},
+  stand(travel=false){if(!this.seated)return;this.seated=false;player.eye=EYE;document.body.classList.remove('lounge-seated');$('loungeChat').classList.add('hidden');$('loungeChat').classList.remove('modal');if(S.ui.modal==='loungeChat')S.ui.modal=null;if(Self.p){Self.p.seated=false;Self.p.sitY=0;Self.p.busy=0;Self.p.setBase('idle');}if(this.back&&!travel){if(XRS.active){camera.getWorldPosition(_hp);rig.position.x+=this.back.x-_hp.x;rig.position.z+=this.back.z-_hp.z;}else Object.assign(player,this.back);}keys.clear();player.vx=player.vz=0;applyRig(1);this.back=null;},
+  update(){if(!$('loungeInvite'))return;const near=player.x>CORNERS.lounge.x0-2&&player.x<CORNERS.lounge.x1+1&&player.z>CORNERS.lounge.z0-1&&player.z<CORNERS.lounge.z1+1&&S.started&&!S.ui.modal&&!Shot.active&&!this.seated;$('loungeInvite').classList.toggle('hidden',!near);if(this.seated){$('loungeChat').classList.toggle('hidden',!!S.ui.modal&&S.ui.modal!=='loungeChat'||Shot.active);const pp=playerPos();if(Math.hypot(pp.x-this.seat.x,pp.z-this.seat.z)>4)this.stand(true);}}
+};
 const keys = new Set();
 const ptr = { locked: false, dragging: false, lastX: 0, lastY: 0, moved: 0, mx: -1, my: -1 };
 const touchSt = { joyId: null, joyX: 0, joyY: 0, lookId: null, lx: 0, ly: 0, t0: 0, moved: 0, run: false };
@@ -4243,6 +4290,7 @@ function setupInput() {
 function updateMovement(dt) {
   if (XRS.active || Shot.active || S.ui.modal) return;
   updateLookSmooth(dt);
+  if(Lounge.seated){player.moving=false;return;}
   if (Tour.on) { Tour.update(dt); player.moving = true; return; }
   const free = S.started && !S.ui.modal, k = c => keys.has(c);
   let ix = 0, iz = 0;
@@ -4811,7 +4859,7 @@ function frame(dt, draw = true) {
   Show.update(dt); FP.mark('show'); updatePeople(dt); Self.update(dt, player.moving); FP.mark('people'); window.TrustSocial?.updateHeldProps(); window.TrustSocial?.tick?.(dt); updateGames(dt);
   updateXR(dt); VRPanel.update(dt); window.TrustXR?.update(dt); FP.mark('xr'); window.TrustRides?.update(dt); FP.mark('rides'); window.TrustActivities?.update(dt); FP.mark('activities');
   if (frameN % 3 === 0 && (!S.ui.modal || S.ui.modal === 'activity')) updateHover(); Manip.tick(); FarCull.update(); FP.mark('hover');
-  updateZones(dt); checkExit(); updateTweens(dt); Research.update(dt);
+  updateZones(dt); checkExit(); updateTweens(dt); Research.update(dt);Lounge.update();
 
   if (REFS.fx.aviationPts) REFS.fx.aviationPts.visible = Math.sin(Show.elapsed * 3) > 0;
   Sound.update(dt); if (frameN % 2 === 0) MiniMap.update(dt * 2); FP.mark('misc');
@@ -4839,7 +4887,7 @@ async function init() {
   document.documentElement.lang = S.lang; $('ldTitle').textContent = T('brand'); setLoad(0.02, T('loading'));
   await Promise.all([loadFonts(), Assets.loadAll(p => setLoad(0.05 + p * 0.8, p > 0.5 ? T('loadingPeople') : T('loading')))]);
   setLoad(0.88);
-  buildWorld(); setupLights(); initIMAG(); FX.init(); Card.init(); spawnPeople(); setupGames(); Maze.setup(); VRPanel.init();
+  buildWorld(); setupLights(); initIMAG(); FX.init(); Card.init(); spawnPeople();Lounge.install(); setupGames(); Maze.setup(); VRPanel.init();
   setupInput(); setupXR(); AR.init(); bindUI();
   window.TrustXR?.install({ THREE, scene, renderer, rig, camera, CanvasScreen, uiBtn, txt, rrect, darkBg, wrapLines, F, PALETTE, rboxGeo, XRS, VRPanel, S, closeModal, Sound, rebuildTargets: () => { RAY_TARGETS = [...interactables, ...occluders]; } });
   window.TrustXR?.registerOverlay(VRPanel.screen.mesh, () => VRPanel.group.visible);
@@ -4978,10 +5026,10 @@ init().catch(e => { console.error(e); $('ldText').textContent = 'Something went 
 <script src="js/activities-niches.js?v=5.1.0" defer></script>
 <script src="js/activities-niches-2.js?v=5.1.0" defer></script>
 <script src="js/activities-physical.js?v=5.1.0" defer></script>
-<script src="js/rides.js?v=5.1.0" defer></script>
+<script src="js/rides.js?v=5.1.1" defer></script>
 <script src="js/model-slots.js?v=5.0.0" defer></script>
 <script src="js/dj-deck.js?v=5.0.0" defer></script>
 <script src="js/world-visuals.js?v=5.0.0" defer></script>
-<script src="js/social-spaces.js?v=5.1.0" defer></script><script src="js/brand-art.js?v=5.0.0" defer></script>
+<script src="js/social-spaces.js?v=5.1.1" defer></script><script src="js/brand-art.js?v=5.0.0" defer></script>
 </body>
 </html>
