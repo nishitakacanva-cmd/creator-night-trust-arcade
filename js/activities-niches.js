@@ -19,26 +19,30 @@
   const ease = t => t * t * (3 - 2 * t);
   const pulse = (k) => Math.max(0, Math.sin(k * Math.PI));
   /* Takeaway card: a portrait canvas shared by every activity. */
+  // Takeaway cards print on the visual pack's ivory card stock (23) when it has loaded; the dark card is the fallback.
+  const CARD_BG = new Image(); CARD_BG.src = 'assets/visual-pack/takeaway_card_bg.webp';
   function makeCard(c, o) {
     const W = 1080, Hh = 1350, cv = document.createElement('canvas'); cv.width = W; cv.height = Hh; const x = cv.getContext('2d');
-    const g = x.createLinearGradient(0, 0, W, Hh); g.addColorStop(0, '#2a1838'); g.addColorStop(1, '#120d1a'); x.fillStyle = g; x.fillRect(0, 0, W, Hh);
-    x.fillStyle = c.gradFill(x, 0, 0, W, 0); x.fillRect(0, 0, W, 18);
+    const light = CARD_BG.complete && CARD_BG.naturalWidth > 0, P = light ? { ink: '#22192a', soft: 'rgba(34,25,42,.62)', key: 'rgba(34,25,42,.5)', big: '#7a2f5a', kicker: '#a2466f', foot: 'rgba(34,25,42,.5)' } : { ink: '#FAF7F4', soft: 'rgba(250,247,244,.7)', key: 'rgba(250,247,244,.55)', big: '#FFE3B0', kicker: c.PALETTE.amber, foot: 'rgba(250,247,244,.5)' };
+    // On the ivory stock, the whole layout is set inside the printed frame (uniform scale, centred).
+    if (light) { x.drawImage(CARD_BG, 0, 0, W, Hh); const k = (W - 220) / W; x.save(); x.translate(110, (Hh - Hh * k) / 2); x.scale(k, k); } else { const g = x.createLinearGradient(0, 0, W, Hh); g.addColorStop(0, '#2a1838'); g.addColorStop(1, '#120d1a'); x.fillStyle = g; x.fillRect(0, 0, W, Hh); x.fillStyle = c.gradFill(x, 0, 0, W, 0); x.fillRect(0, 0, W, 18); }
     const img = o.image, wide = img && img.width / img.height > 1.4, side = img && !wide ? 300 : 0, tw = W - 128 - (side ? side + 32 : 0);
-    c.txt(x, ('CREATOR NIGHT · ' + o.kicker).toUpperCase(), 64, 92, 28, { w: 800, color: c.PALETTE.amber, maxW: W - 128 });
-    x.font = c.F(58, 800, true); x.fillStyle = '#FAF7F4'; const tl = c.wrapLines(x, o.title, tw).slice(0, 2); tl.forEach((ln, i) => x.fillText(ln, 64, 168 + i * 64));
-    c.txt(x, c.handleOf(c.S.alias) + ' · ' + new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }), 64, 168 + tl.length * 64 + 8, 28, { w: 600, color: 'rgba(250,247,244,.7)', maxW: tw });
+    c.txt(x, ('CREATOR NIGHT · ' + o.kicker).toUpperCase(), 64, 92, 28, { w: 800, color: P.kicker, maxW: W - 128 });
+    x.font = c.F(58, 800, true); x.fillStyle = P.ink; const tl = c.wrapLines(x, o.title, tw).slice(0, 2); tl.forEach((ln, i) => x.fillText(ln, 64, 168 + i * 64));
+    c.txt(x, c.handleOf(c.S.alias) + ' · ' + new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }), 64, 168 + tl.length * 64 + 8, 28, { w: 600, color: P.soft, maxW: tw });
     let y = 168 + tl.length * 64 + 48;
     if (img && !wide) { try { const sx = Math.max(0, (img.width - img.height) / 2), sy = Math.max(0, (img.height - img.width) / 2), sq = Math.min(img.width, img.height); x.save(); c.rrect(x, W - 64 - side, 112, side, side, 24); x.clip(); x.drawImage(img, sx, sy, sq, sq, W - 64 - side, 112, side, side); x.restore(); } catch { /* no image */ } y = Math.max(y, 452); }
     else if (img) { try { const iw = W - 128, ih = Math.min(300, iw * img.height / img.width), dw = ih * img.width / img.height; x.save(); c.rrect(x, 64 + (iw - dw) / 2, y, dw, ih, 22); x.clip(); x.drawImage(img, 64 + (iw - dw) / 2, y, dw, ih); x.restore(); y += ih + 28; } catch { /* no image */ } }
     for (const [k, v] of o.rows) {
       const big = /review|claim|recommend|next step|after/i.test(k), lines = (x.font = c.F(big ? 30 : 28, big ? 700 : 600), c.wrapLines(x, v, W - 128)).slice(0, big ? 4 : 3);
       if (y + 44 + lines.length * 36 > Hh - 290) break;
-      c.txt(x, k.toUpperCase(), 64, y + 22, 21, { w: 800, color: 'rgba(250,247,244,.55)' });
-      x.font = c.F(big ? 30 : 28, big ? 700 : 600); x.fillStyle = big ? '#FFE3B0' : '#FAF7F4'; lines.forEach((ln, i) => x.fillText(ln, 64, y + 60 + i * 37)); y += 50 + lines.length * 37 + 12;
+      c.txt(x, k.toUpperCase(), 64, y + 22, 21, { w: 800, color: P.key });
+      x.font = c.F(big ? 30 : 28, big ? 700 : 600); x.fillStyle = big ? P.big : P.ink; lines.forEach((ln, i) => x.fillText(ln, 64, y + 60 + i * 37)); y += 50 + lines.length * 37 + 12;
     }
-    const by = Hh - 250; c.rrect(x, 64, by, W - 128, 140, 28); x.fillStyle = o.tone === 'neg' ? 'rgba(184,50,79,.32)' : o.tone === 'unsure' ? 'rgba(252,175,69,.24)' : 'rgba(31,138,91,.32)'; x.fill();
-    c.txt(x, o.verdict, 100, by + 62, 40, { d: true, w: 800, maxW: W - 200 }); c.txt(x, o.verdictSub || '', 100, by + 108, 26, { w: 500, color: 'rgba(250,247,244,.8)', maxW: W - 200 });
-    c.txt(x, 'Simulation · fictional brand and results · unofficial student concept', W / 2, Hh - 50, 22, { align: 'center', color: 'rgba(250,247,244,.5)' });
+    const by = Hh - 250; c.rrect(x, 64, by, W - 128, 140, 28); x.fillStyle = o.tone === 'neg' ? 'rgba(184,50,79,' + (light ? '.16)' : '.32)') : o.tone === 'unsure' ? 'rgba(252,175,69,' + (light ? '.22)' : '.24)') : 'rgba(31,138,91,' + (light ? '.16)' : '.32)'); x.fill();
+    c.txt(x, o.verdict, 100, by + 62, 40, { d: true, w: 800, color: P.ink, maxW: W - 200 }); c.txt(x, o.verdictSub || '', 100, by + 108, 26, { w: 500, color: P.soft, maxW: W - 200 });
+    c.txt(x, 'Simulation · fictional brand and results · unofficial student concept', W / 2, Hh - 62, 22, { align: 'center', color: P.foot });
+    if (light) x.restore();
     return cv;
   }
   const saveCardBtn = (c, cv, name) => ({ label: { en: 'Save card image', hi: 'कार्ड सेव करें' }, onPick: () => cv.toBlob(b => c.saveFile(name, b, 'image/png'), 'image/png') });
@@ -252,7 +256,7 @@
       });
       // Receipt printer + tasting token.
       const pr = new T.Group(); pr.position.set(1.42, top, -1.25); pr.rotation.y = -.5; g.add(pr); h.box(pr, .2, .12, .16, 0, .06, 0, ink); h.box(pr, .14, .01, .02, 0, .12, .07, c.std('#333'));
-      this.paper = h.box(pr, .11, .3, .004, 0, .12 + .15, .075, c.std('#fbf8f1', { roughness: .9 })); this.paper.scale.y = .01; this.paperBase = .12; this.paper.userData.dynamic = true;
+      this.paper = h.box(pr, .11, .3, .004, 0, .12 + .15, .075, c.std('#ffffff', { roughness: .9, map: c.Assets?.tex?.receipt || null }));   // receipt paper (visual pack 25) this.paper.scale.y = .01; this.paperBase = .12; this.paper.userData.dynamic = true;
       this.token = h.cyl(pr, .045, .045, .01, -.18, .01, .05, brass, 24); this.token.visible = false; this.token.userData.dynamic = true;
     },
     sync(st) { this._ctx = foodContext(st); this.flips.forEach(f => f.back.invalidate()); },

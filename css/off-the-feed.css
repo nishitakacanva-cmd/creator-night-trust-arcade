@@ -89,3 +89,13 @@ body:has(#clawStrip:not(.hidden)) #cue{display:none}
 .drink-chips .btn{min-height:40px;padding:6px 12px;font-size:13px}
 .drink-chips.hidden{display:none}
 @media (max-width:520px){.drink-chips{left:50%;right:auto;transform:translateX(-50%);bottom:calc(150px + env(safe-area-inset-bottom))}#drinkName{display:none}}
+/* v5 visual pack: welcome hero (entrance arch concept art, live title over the blank fascia) */
+.admission-hero{container-type:inline-size;position:relative;width:calc(100% + 56px);margin:0 -28px 16px;aspect-ratio:2.6;background:#3a2b34 url(../assets/visual-pack/entrance_hero.webp) 50% 18%/cover no-repeat;border-bottom:1px solid #ad8a64}
+.hero-fascia{position:absolute;left:28.5%;width:43%;top:15.8%;height:26.4%;margin:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#2a1d2f;line-height:1.05}
+.hero-fascia b{font:800 20px/1 Poppins,system-ui,sans-serif;font-size:4.4cqw;letter-spacing:.08em}
+.hero-fascia span{font:600 9px/1.2 Poppins,system-ui,sans-serif;font-size:1.55cqw;letter-spacing:.06em;color:#8a3d6b;margin-top:.5cqw;text-transform:uppercase}
+@media (max-height:700px){.admission-hero{aspect-ratio:3.4;background-position:50% 14%}.hero-fascia{top:18.7%;height:34.3%}}
+/* drink selector icons (visual pack 20-22) and the Capsule Club starter-pack header (pack 30) */
+.drink-choice{display:inline-flex;flex-direction:column;align-items:center;gap:4px;min-width:110px}
+.drink-choice img{width:56px;height:56px;object-fit:contain}
+.pack-flatlay{display:block;width:100%;aspect-ratio:16/7;object-fit:cover;border-radius:12px;margin:4px 0 10px}

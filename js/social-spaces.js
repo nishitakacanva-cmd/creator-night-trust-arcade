@@ -130,10 +130,35 @@
     state: 'none', item: null, sweet: '', sips: 0, MAX: 5, g: null, fp: null, liquid: null, t: 0, sipT: 0, preview: null, prevOk: null, ctrl: null,
     build() {
       const { THREE, MAT } = ctx; const cx = 26, cz = 26.5, sx = 28.6, sz = 23.9;
-      const cupGeo = new THREE.CylinderGeometry(.046, .035, .135, 24), lidGeo = new THREE.CylinderGeometry(.049, .047, .016, 24), sleeveGeo = new THREE.CylinderGeometry(.0445, .039, .05, 24, 1, true);
-      const make = (name) => { const g = new THREE.Group(); g.name = name; ctx.mesh(cupGeo, ctx.std('#f6f1ea', { roughness: .55 }), g, 0, .0675, 0); ctx.mesh(sleeveGeo, ctx.std('#b9895a', { roughness: .85, side: THREE.DoubleSide }), g, 0, .06, 0); const lid = ctx.mesh(lidGeo, ctx.std('#2b2430', { roughness: .4 }), g, 0, .143, 0); const straw = ctx.mesh(ctx.cylGeo(.004, .004, .1, 8), ctx.std('#E1306C', { roughness: .5 }), g, .012, .19, 0); return { g, lid, straw }; };
-      const w = make('drink_cup'); this.g = w.g; this.lid = w.lid; this.straw = w.straw; this.g.visible = false; this.g.userData.noCull = true; ctx.WORLD.add(this.g);
-      const f = make('drink_cup_fp'); this.fp = f.g; this.fpLid = f.lid; this.fpStraw = f.straw; this.fp.visible = false; f.g.traverse(o => { if (o.isMesh) o.raycast = () => {}; }); ctx.camera.add(this.fp);
+      // Three real cup builds, matched to the visual pack's drink references (20 matcha, 21 chai, 22 coffee).
+      const glassMat = () => ctx.std('#eef6f4', { transparent: true, opacity: .32, roughness: .08, depthWrite: false });
+      const make = (name) => {
+        const g = new THREE.Group(); g.name = name; const v = {};
+        // iced matcha: clear tapered cup, layered green, cream sleeve, clear dome lid
+        { const m = new THREE.Group(); g.add(m); const liq = new THREE.Group(); m.add(liq);
+          ctx.mesh(new THREE.CylinderGeometry(.043, .033, .07, 24).translate(0, .035, 0), ctx.std('#cfe0b4', { roughness: .5 }), liq, 0, .004, 0);
+          ctx.mesh(new THREE.CylinderGeometry(.045, .043, .055, 24).translate(0, .0275, 0), ctx.std('#6f9a3e', { roughness: .45 }), liq, 0, .074, 0);
+          const shell = ctx.mesh(new THREE.CylinderGeometry(.049, .036, .14, 24, 1, true), glassMat(), m, 0, .07, 0); shell.renderOrder = 3;
+          ctx.mesh(new THREE.CylinderGeometry(.0465, .0405, .045, 24, 1, true), ctx.std('#f3ead9', { roughness: .85, side: THREE.DoubleSide }), m, 0, .055, 0);
+          const dome = ctx.mesh(new THREE.SphereGeometry(.05, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2), glassMat(), m, 0, .14, 0); dome.scale.y = .55; dome.renderOrder = 3;
+          v.matcha = { g: m, liq }; }
+        // cutting chai: small faceted glass, milky chai, thin foam
+        { const m = new THREE.Group(); g.add(m); const liq = new THREE.Group(); m.add(liq);
+          ctx.mesh(new THREE.CylinderGeometry(.034, .027, .068, 12).translate(0, .034, 0), ctx.std('#b98a5e', { roughness: .4 }), liq, 0, .004, 0);
+          ctx.mesh(new THREE.CylinderGeometry(.0345, .0345, .004, 12), ctx.std('#e2c9a6', { roughness: .7 }), liq, 0, .074, 0);
+          const shell = ctx.mesh(new THREE.CylinderGeometry(.037, .029, .085, 12, 1, true), glassMat(), m, 0, .0425, 0); shell.material.flatShading = true; shell.renderOrder = 3;
+          ctx.mesh(new THREE.CylinderGeometry(.029, .029, .006, 12), glassMat(), m, 0, .003, 0);
+          v.chai = { g: m, liq }; }
+        // coffee: paper cup, black lid, kraft sleeve
+        { const m = new THREE.Group(); g.add(m);
+          ctx.mesh(new THREE.CylinderGeometry(.046, .035, .135, 24), ctx.std('#f6f1ea', { roughness: .55 }), m, 0, .0675, 0);
+          ctx.mesh(new THREE.CylinderGeometry(.0445, .039, .05, 24, 1, true), ctx.std('#b9895a', { roughness: .85, side: THREE.DoubleSide }), m, 0, .06, 0);
+          ctx.mesh(new THREE.CylinderGeometry(.049, .047, .016, 24), ctx.std('#231d24', { roughness: .4 }), m, 0, .143, 0);
+          v.coffee = { g: m, liq: null }; }
+        g.userData.v = v; return g;
+      };
+      this.g = make('drink_cup'); this.g.visible = false; this.g.userData.noCull = true; ctx.WORLD.add(this.g);
+      this.fp = make('drink_cup_fp'); this.fp.visible = false; this.fp.traverse(o => { if (o.isMesh) o.raycast = () => {}; }); ctx.camera.add(this.fp);
       const hit = ctx.mesh(new THREE.CylinderGeometry(.075, .075, .2, 12), MAT.hidden, this.g, 0, .1, 0); hit.name = 'drink_hit';
       ctx.setInteractable(hit, { cue: () => this.state === 'prepared' ? 'Pick up your ' + this.item.name.toLowerCase() : 'Pick up your drink', onClick: () => this.take(), enabled: () => this.state === 'prepared' || this.state === 'placed', reach: 2.8,
         drag: { start: ev => { if (!(this.state === 'prepared' || this.state === 'placed')) return false; this.take(ev.src === 'xr' ? ev.ctrl : null); return true; }, end: ev => { if (ev.src === 'xr' && this.state === 'held') this.releaseXR(); } } });
@@ -161,11 +186,12 @@
       const b = ctx.PEOPLE_BY && (ctx.PEOPLE_BY.barista || ctx.PEOPLE_BY.chaiwala); if (b && b.once) b.once('talk');
       ctx.toast('Order in: ' + item.name.toLowerCase() + ' · ' + sweet.toLowerCase() + '. The barista is making it.'); return true;
     },
-    placeAt(p) { this.g.visible = true; this.g.position.set(p.x, p.y, p.z); this.g.rotation.set(0, Math.random() * 6, 0); this.lid.material.color.set(this.colour()); this.straw.visible = this.item?.kind !== 'chai'; },
+    dress(g) { const v = g.userData.v, k = this.item ? this.item.kind : 'coffee', left = Math.max(.08, 1 - this.sips / this.MAX); for (const [kk, o] of Object.entries(v)) { o.g.visible = kk === k; if (o.liq) o.liq.scale.y = left; } },
+    placeAt(p) { this.g.visible = true; this.g.position.set(p.x, p.y, p.z); this.g.rotation.set(0, Math.random() * 6, 0); this.dress(this.g); },
     take(ctrl) {
       if (!(this.state === 'prepared' || this.state === 'placed')) return;
       ctx.Held?.take({ id: 'drink', kind: 'drink', release: reason => this.onRelease(reason) });
-      this.state = 'held'; this.ctrl = ctrl || null; this.g.visible = false; this.fpLid.material.color.set(this.colour()); this.fpStraw.visible = this.item.kind !== 'chai';
+      this.state = 'held'; this.ctrl = ctrl || null; this.g.visible = false; this.dress(this.fp); this.dress(this.g);
       if (ctx.Self?.p) handProp(ctx.Self.p, this.item.kind);
       ctx.Sound.play('select'); this.save(); this.syncChips();
     },
@@ -178,7 +204,7 @@
       const pp = ctx.player; let best = null; for (const s of this.SURF) { const c = s.kind === 'box' ? { x: Math.max(s.x0 + .08, Math.min(s.x1 - .08, pp.x)), z: Math.max(s.z0 + .08, Math.min(s.z1 - .08, pp.z)) } : { x: s.x, z: s.z }; const d = Math.hypot(c.x - pp.x, c.z - pp.z); if (d < 2.4 && (!best || d < best.d)) best = { d, s, p: new ctx.THREE.Vector3(c.x, s.y, c.z) }; }
       if (!best) { ctx.toast('Find the counter or a cafe table to put your drink down.'); return false; } this.putDown(best.p, best.s); return true;
     },
-    sip() { if (this.state !== 'held' || this.sipT > 0) return; this.sipT = .9; this.sips++; ctx.Sound.play('select'); if (this.sips >= this.MAX) { this.state = 'held'; ctx.toast('Empty. Return the cup at the bin by the counter.'); } this.save(); this.syncChips(); },
+    sip() { if (this.state !== 'held' || this.sipT > 0) return; this.sipT = .9; this.sips++; this.dress(this.fp); this.dress(this.g); ctx.Sound.play('select'); if (this.sips >= this.MAX) { this.state = 'held'; ctx.toast('Empty. Return the cup at the bin by the counter.'); } this.save(); this.syncChips(); },
     returnCup() { ctx.Held?.clear('drink'); this.state = 'none'; this.item = null; this.g.visible = false; this.hideHand(); ctx.Sound.play('stamp'); ctx.toast('Cup returned. Thank you.'); this.save(); this.syncChips(); },
     hideHand() { this.fp.visible = false; if (ctx.Self?.p?.model) ctx.Self.p.model.traverse(o => { if (o.name === 'held_content_prop') o.visible = false; }); },
     onRelease(reason) { if (this.state !== 'held') return; this.state = 'prepared'; this.placeAt(this.pickup); this.hideHand(); if (reason !== 'swap') ctx.toast('Your drink is waiting on the Caffeine Corner counter.'); this.save(); this.syncChips(); },
@@ -231,7 +257,7 @@
     try{balance=Number(sessionStorage.getItem('creator-night-wallet')??500)}catch{}
     const menuItems=[{name:'Iced matcha',price:160,kind:'matcha'},{name:'Cold brew',price:120,kind:'coffee'},{name:'Adrak chai',price:30,kind:'chai'}];
     const update=()=>{$('drinkWallet').textContent='Demo balance · ₹'+balance;$('payDrink').textContent='Pay ₹'+menuItems[selected].price+' · demo';$('payDrink').disabled=balance<menuItems[selected].price||Drink.state!=='none'};
-    menuItems.forEach((item,i)=>{const b=document.createElement('button');b.className='btn';b.textContent=item.name+' · ₹'+item.price;b.setAttribute('aria-pressed',String(!i));b.onclick=()=>{selected=i;$('drinkChoices').querySelectorAll('button').forEach((button,j)=>button.setAttribute('aria-pressed',String(j===i)));$('drinkStatus').textContent='';update()};$('drinkChoices').append(b)});
+    menuItems.forEach((item,i)=>{const b=document.createElement('button');b.className='btn drink-choice';b.innerHTML='<img src="assets/visual-pack/drink_'+item.kind+'.webp" alt="" width="56" height="56"><span></span>';b.querySelector('span').textContent=item.name+' · ₹'+item.price;b.setAttribute('aria-pressed',String(!i));b.onclick=()=>{selected=i;$('drinkChoices').querySelectorAll('button').forEach((button,j)=>button.setAttribute('aria-pressed',String(j===i)));$('drinkStatus').textContent='';update()};$('drinkChoices').append(b)});
     $('payDrink').onclick=()=>{
       const item=menuItems[selected];if(balance<item.price)return;if(Drink.state!=='none'){$('drinkStatus').textContent='You already have a drink. Return the cup at the bin by the counter first.';return;}
       balance-=item.price;try{sessionStorage.setItem('creator-night-wallet',String(balance))}catch{}
@@ -402,7 +428,7 @@
     m.build(g,{name:'capsule_club_fixtures'});
     ctx.colBox(x+ox-1,z-1.01,x+ox+1,z+.59,'clawMachine');ctx.colCircle(x-3,z-.38,.34,'capsules');
     TRAVEL.freebies={x:x-.18,z:z+4.20,yaw:.16};
-    dialog('dlgFreebies','Exit lounge · virtual samples','Capsule Club',`<p class="social-copy">Move the claw, then drop it. Or pick a capsule for a surprise. Your demo sample never depends on a positive review.</p><div class="claw-window" aria-hidden="true" data-xr-skip><div class="claw-arm" id="clawArm"></div>${Array.from({length:8},(_,i)=>`<i class="capsule" data-cap="${CAPSULES[i%4].id}" style="left:${6+i*11}%;bottom:${8+i%3*12}px;background:${CAPSULES[i%4].color}"></i>`).join('')}</div><div class="claw-key">${CAPSULES.map(cp=>`<span><i style="background:${cp.color}"></i>${cp.name}</span>`).join(' ')}</div><div class="btnrow"><button class="btn" id="clawLeft" aria-label="Move claw left">← Left</button><button class="btn pri" id="clawDrop">Drop claw</button><button class="btn" id="clawRight" aria-label="Move claw right">Right →</button><button class="btn" id="capsulePick">Pick a capsule</button></div><p id="freebieResult" class="sample-result" role="status">What will you pick up?</p><p class="fine">If you post about a gift, make “Gifted” clear. Receiving it doesn’t prove it works. Virtual samples only; nothing is shipped.</p>`);
+    dialog('dlgFreebies','Exit lounge · virtual samples','Capsule Club',`<img class="pack-flatlay" src="assets/visual-pack/collateral_flatlay.webp" alt="Creator Starter Pack: pass, lanyard, notebook and festival map (concept art)" width="1600" height="700" loading="lazy"><p class="social-copy">Move the claw, then drop it. Or pick a capsule for a surprise. Your demo sample never depends on a positive review.</p><div class="claw-window" aria-hidden="true" data-xr-skip><div class="claw-arm" id="clawArm"></div>${Array.from({length:8},(_,i)=>`<i class="capsule" data-cap="${CAPSULES[i%4].id}" style="left:${6+i*11}%;bottom:${8+i%3*12}px;background:${CAPSULES[i%4].color}"></i>`).join('')}</div><div class="claw-key">${CAPSULES.map(cp=>`<span><i style="background:${cp.color}"></i>${cp.name}</span>`).join(' ')}</div><div class="btnrow"><button class="btn" id="clawLeft" aria-label="Move claw left">← Left</button><button class="btn pri" id="clawDrop">Drop claw</button><button class="btn" id="clawRight" aria-label="Move claw right">Right →</button><button class="btn" id="capsulePick">Pick a capsule</button></div><p id="freebieResult" class="sample-result" role="status">What will you pick up?</p><p class="fine">If you post about a gift, make “Gifted” clear. Receiving it doesn’t prove it works. Virtual samples only; nothing is shipped.</p>`);
     $('clawLeft').onclick=()=>moveClaw(-18);$('clawRight').onclick=()=>moveClaw(18);$('clawDrop').onclick=dropClaw;$('capsulePick').onclick=dropClaw;
   }
   function moveClaw(n){if(clawBusy)return;clawX=Math.max(10,Math.min(90,clawX+n));$('clawArm').style.left=clawX+'%'}
@@ -533,13 +559,17 @@
       }
     }
   }
+  const SAMPLE_ART={'Kay Beauty':'sample_makeup_mini','Plum':'sample_skincare_mini','SNITCH':'sample_fashion_swatch','MOKOBARA':'sample_luggage_tag','Swiss Beauty':'sample_lip_mini','Paper Boat':'sample_drink_carton','Blue Tokai':'sample_coffee_pack','Boldfit':'sample_fitness_band','upGrad':'sample_workbook'};
+  const REWARD_ART={fashion:'sample_fashion_swatch',food:'sample_drink_carton',beauty:'sample_lip_mini',fitness:'sample_fitness_band',travel:'sample_luggage_tag',education:'sample_workbook'};
+  const CAPSULE_ART={skin:'sample_skincare_mini',tag:'sample_luggage_tag',swatch:'sample_fashion_swatch',matcha:'drink_matcha'};
+  const art=n=>'assets/visual-pack/'+n+'.webp';
   function inventory(){
     const list=[{title:'Creator Night pass',image:'assets/festival-art/creator_sample_bag_card.webp',detail:'Your festival keepsake',kind:'pass'}];
     let samples=[],rewards=[],capsules=[];
     try{samples=JSON.parse(sessionStorage.getItem(sampleKey)||'[]');rewards=JSON.parse(sessionStorage.getItem('creator-night-pavilion-rewards')||'[]');capsules=owned()}catch{}
-    samples.forEach(name=>{const brand=brands.find(b=>b.name===name);if(brand)list.push({title:name,image:'assets/brands/'+({'Kay Beauty':'kay_beauty','Plum':'plum','SNITCH':'snitch','MOKOBARA':'mokobara','Swiss Beauty':'swiss_beauty','Paper Boat':'paper_boat','Blue Tokai':'blue_tokai','Boldfit':'boldfit','upGrad':'upgrad'}[name])+'_stall.webp',detail:brand.item,kind:brand.cat==='Coffee'?'coffee':'sample'})});
-    rewards.forEach(zone=>list.push({title:zone[0].toUpperCase()+zone.slice(1)+' reward',image:'assets/banners/pav_'+zone+'.webp',detail:'Unlocked by your evidence activity',kind:'sample'}));
-    capsules.forEach(item=>{const cp=CAPSULES.find(x=>x.id===item.id)||{};list.push({title:item.name,image:capsuleThumb(cp),detail:(cp.detail||'')+' · Capsule Club',kind:cp.kind||'sample'})});
+    samples.forEach(name=>{const brand=brands.find(b=>b.name===name);if(brand&&SAMPLE_ART[name]){list.push({title:name+' · '+brand.item.replace(/^an? /,''),image:art(SAMPLE_ART[name]),detail:'Virtual sample · label left blank in this concept',kind:brand.cat==='Coffee'?'coffee':'sample'});return;}if(brand)list.push({title:name,image:'assets/brands/'+({'Kay Beauty':'kay_beauty','Plum':'plum','SNITCH':'snitch','MOKOBARA':'mokobara','Swiss Beauty':'swiss_beauty','Paper Boat':'paper_boat','Blue Tokai':'blue_tokai','Boldfit':'boldfit','upGrad':'upgrad'}[name])+'_stall.webp',detail:brand.item,kind:brand.cat==='Coffee'?'coffee':'sample'})});
+    rewards.forEach(zone=>list.push({title:zone[0].toUpperCase()+zone.slice(1)+' reward',image:REWARD_ART[zone]?art(REWARD_ART[zone]):'assets/banners/pav_'+zone+'.webp',detail:'Unlocked by your evidence activity',kind:'sample'}));
+    capsules.forEach(item=>{const cp=CAPSULES.find(x=>x.id===item.id)||{};list.push({title:item.name,image:CAPSULE_ART[cp.id]?art(CAPSULE_ART[cp.id]):capsuleThumb(cp),detail:(cp.detail||'')+' · Capsule Club',kind:cp.kind||'sample'})});
     return list;
   }
   const thumbs={};

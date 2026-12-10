@@ -214,8 +214,10 @@
         options: [{ label: { en: 'Trace again', hi: 'फिर से खोजें' }, onPick: s => { Object.assign(s, { i: 0, traced: {}, q: 0, count: null, indep: null, asked: [], decision: null, miss: null }); } }], extra: card ? [saveCardBtn(c, card, 'creator-night-evidence-map.png')] : null };
     },
   });
+  const CORK = new Image(); CORK.src = 'assets/visual-pack/cork_albedo.webp'; CORK.onload = () => { try { A.defs.education?.cork?.invalidate(); } catch (e) { /* ignore */ } };   // visual pack 26
   function drawCork(c, x, W, Hh, st, X0 = 0, Y0 = 0) {
-    x.save(); x.translate(X0, Y0); x.fillStyle = '#c4945f'; x.fillRect(0, 0, W, Hh); for (let k = 0; k < 220; k++) { x.fillStyle = 'rgba(90,55,25,' + (.05 + (k % 5) * .02) + ')'; x.fillRect((k * 97) % W, (k * 53) % Hh, 3, 3); }
+    x.save(); x.translate(X0, Y0); x.fillStyle = '#c4945f'; x.fillRect(0, 0, W, Hh);
+    if (CORK.complete && CORK.naturalWidth) { const pat = x.createPattern(CORK, 'repeat'); if (pat) { x.fillStyle = pat; x.fillRect(0, 0, W, Hh); x.fillStyle = 'rgba(70,40,20,.12)'; x.fillRect(0, 0, W, Hh); } } else for (let k = 0; k < 220; k++) { x.fillStyle = 'rgba(90,55,25,' + (.05 + (k % 5) * .02) + ')'; x.fillRect((k * 97) % W, (k * 53) % Hh, 3, 3); }
     x.lineWidth = Math.max(2, W * .004); x.strokeStyle = '#d62d4f';
     for (const [k, o] of Object.entries(st.traced)) { const [ax, ay] = POS[k], [bx, by] = POS[o]; x.beginPath(); x.moveTo(ax * W, ay * Hh); x.quadraticCurveTo((ax + bx) / 2 * W, Math.max(ay, by) * Hh + Hh * .08, bx * W, by * Hh); x.stroke(); }
     const cw = W * .2, ch = Hh * .26;

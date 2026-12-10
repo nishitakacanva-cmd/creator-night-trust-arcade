@@ -251,7 +251,7 @@
   function buildPit() {
     const T = c.THREE, g = group('ride_pit', PIT.x, PIT.z); PIT.g = g;
     c.mesh(c.cylGeo(3.28, 3.28, .16, 64), c.MAT.rubber, g, 0, .08, 0);
-    const glassMat = c.std('#a570bc', { transparent: true, opacity: .19, side: T.DoubleSide, depthWrite: false, roughness: .24 }), rimMat = c.std('#be719b', { roughness: .49 });
+    const glassMat = c.std('#a570bc', { transparent: true, opacity: .19, side: T.DoubleSide, depthWrite: false, roughness: .24 }), rimMat = c.std('#e7a59c', { map: (() => { const m = c.MAT.fabric?.map; if (!m) return null; const t = m.clone(); t.repeat.set(26, 1); t.needsUpdate = true; return t; })(), roughness: .9 });   // padded fabric rim (visual pack refs 07 + 27)
     for (const [a0, a1] of arcs()) {
       c.mesh(new T.CylinderGeometry(PIT.R, PIT.R, 1.0, 40, 1, true, a0, a1 - a0), glassMat, g, 0, .66, 0);
       const pts = []; for (let i = 0; i <= 40; i++) { const t = a0 + (a1 - a0) * i / 40; pts.push(V3(Math.sin(t) * PIT.R, 1.18, Math.cos(t) * PIT.R)); }
@@ -539,7 +539,7 @@
   function buildClaw() {
     const p = RIDES.collab.pin, g = group('ride_collab', p.x, p.z); CL.g = g; CL.p = p; const T = c.THREE;
     const plum = c.std('#21172e', { roughness: .32, metalness: .44 }), glass = c.std('#dbbae9', { transparent: true, opacity: .12, depthWrite: false, roughness: .18 });
-    solid(g, 1.6, .8, 1.6, 0, .54, 0, plum); solid(g, 1.7, .28, 1.7, 0, 2.66, 0, plum); solid(g, 1.62, .14, 1.76, 0, 1.0, .07, c.MAT.metal);
+    solid(g, 1.6, .8, 1.6, 0, .54, 0, c.MAT.deck); solid(g, 1.7, .28, 1.7, 0, 2.66, 0, plum); solid(g, 1.62, .14, 1.76, 0, 1.0, .07, c.MAT.metal);   // timber base (visual pack ref 08)
     solid(g, 1.5, 1.3, .055, 0, 1.79, -.77, plum);
     const face = solid(g, 1.44, 1.3, .014, 0, 1.79, .77, glass); face.userData.dynamic = true;
     for (const x of [-.75, .75]) for (const z of [-.75, .75]) { tube(g, .035, 1.45, x, 1.8, z); solid(g, .018, 1.4, .025, x, 1.8, z + .02, c.std(palette[x < 0 ? 0 : 2], { emissive: palette[x < 0 ? 0 : 2], emissiveIntensity: .6 })); }

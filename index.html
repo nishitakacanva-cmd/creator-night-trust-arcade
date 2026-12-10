@@ -175,7 +175,7 @@ body.shotmode #hud,body.shotmode #reticle,body.shotmode #VRButton{display:none!i
 }
 </style>
 <link rel="stylesheet" href="css/social-spaces.css?v=5.0.0">
-<link rel="stylesheet" href="css/off-the-feed.css?v=5.0.0">
+<link rel="stylesheet" href="css/off-the-feed.css?v=5.1.0">
 </head>
 <body>
 <div id="stage"></div>
@@ -189,7 +189,7 @@ body.shotmode #hud,body.shotmode #reticle,body.shotmode #VRButton{display:none!i
 
 <div id="start" class="hidden">
   <div class="card admission">
-    <img class="admission-art" src="assets/banners/stage_led.webp" alt="" width="960" height="540">
+    <div class="admission-hero" role="img" aria-label="Festival entrance arch (concept art)"><p class="hero-fascia"><b>OFF THE FEED</b><span data-t="heroSub">Creator Night · a trust festival</span></p></div>
     <h2><span data-t="brand">Trust Arcade · Creator Night</span></h2>
     <p class="sub" data-t="tagline">Learn what builds trust, and what breaks it.</p>
     <div class="lbl" data-t="language">Language</div>
@@ -245,7 +245,7 @@ body.shotmode #hud,body.shotmode #reticle,body.shotmode #VRButton{display:none!i
 
 <div id="dlgPass" class="modal hidden"><div class="card"><button class="x" data-close>✕</button><h2 data-t="passportTitle">Creator passport</h2><p class="sub" id="passSub"></p><div class="stamps" id="passStamps"></div><p class="fine" id="passAward"></p><div id="passRecap" class="recap" aria-live="polite"></div><div class="btnrow"><button class="btn" id="passName" type="button">Edit name</button><button class="btn pri" id="passSave" data-t="savePass">Save pass image</button><button class="btn" data-close data-t="close">Close</button></div></div></div>
 <div id="dlgMap" class="modal hidden"><div class="card"><button class="x" data-close>✕</button><h2 data-t="mapTitle">Festival map</h2><p class="sub" data-t="mapSub">Tap a place to go there.</p><div class="mapwrap"><canvas id="mapCanvas" width="1100" height="1018"></canvas><div class="side"><div class="mapbar"><span id="mapSel"></span><button class="btn pri" id="mapGo" disabled data-t="mapGo">Go here ▶</button></div><div class="maplist" id="mapList"></div></div></div></div></div>
-<div id="dlgPhoto" class="modal hidden"><div class="card"><button class="x" data-close>✕</button><h2 data-t="photoTitle">Your Creator Night post</h2><div class="print-slot"><img id="photoOut" alt="Your Creator Night photo print"></div><p class="fine" data-t="photoNote">Saved only if you choose to download it. Nothing is uploaded.</p><div class="btnrow"><button class="btn pri" id="photoSave" data-t="download">Download</button><button class="btn" id="loopSave" data-t="saveLoop">Save 3-second loop</button><button class="btn" data-close data-t="close">Close</button></div></div></div>
+<div id="dlgPhoto" class="modal hidden"><div class="card"><button class="x" data-close>✕</button><h2 data-t="photoTitle">Your Creator Night post</h2><div class="print-slot"><img id="photoOut" alt="Your Creator Night photo print"></div><p class="fine" data-t="photoNote">Saved only if you choose to download it. Nothing is uploaded.</p><div class="btnrow"><button class="btn pri" id="photoSave" data-t="download">Download</button><button class="btn" id="storySave">Save as Story (9:16)</button><button class="btn" id="loopSave" data-t="saveLoop">Save 3-second loop</button><button class="btn" data-close data-t="close">Close</button></div></div></div>
 <div id="dlgHelp" class="modal hidden"><div class="card"><button class="x" data-close>✕</button><h2 data-t="helpTitle">How to explore</h2><div id="helpBody" class="sub" style="line-height:1.55"></div><div class="btnrow"><button class="btn" id="hpResearch">Researcher overlay</button><button class="btn" id="hpCredits" data-t="credits">Credits</button><button class="btn pri" data-close data-t="close">Close</button></div><div id="creditsBox" class="fine hidden" style="white-space:pre-wrap"></div></div></div>
 <div id="dlgName" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="nameTitle"><div class="card"><button class="x" data-close aria-label="Close">✕</button><h2 id="nameTitle" data-t="yourName">Your creator name</h2><p class="sub" data-t="nameWhy">Shown on your passport, photo prints, Trust Wall notes and takeaway cards. Fictional names are welcome; nothing leaves this device.</p><label class="fld" for="nameEdit"><span data-t="nameLabel">Name</span><input id="nameEdit" maxlength="24" autocomplete="off" spellcheck="false"></label><p class="fine" id="nameHandle" aria-live="polite"></p><div class="btnrow"><button class="btn" id="nameShuffle" type="button" data-t="shuffleName">Shuffle</button><button class="btn pri" id="nameSave" type="button" data-t="saveName">Save name</button></div></div></div>
 <div id="dlgEnd" class="modal hidden"><div class="card"><h2 data-t="endTitle">Thanks for coming to Creator Night</h2><p class="sub" id="endBody"></p><div class="btnrow"><button class="btn" id="endBack" data-t="stepBack">Step back inside</button><button class="btn" id="endRecap" type="button">See your recap</button><button class="btn pri" id="endRestart" data-t="restart">Start again</button></div></div></div>
@@ -388,6 +388,7 @@ const SHOW_CLOCK0 = { h: 20, m: 30 };      // in-world clock when the session st
 const TXT = {
   brand: { en: 'Trust Arcade · Creator Night', hi: 'ट्रस्ट आर्केड · क्रिएटर नाइट' },
   brandShort: { en: 'Creator Night', hi: 'क्रिएटर नाइट' },
+  heroSub: { en: 'Creator Night · a trust festival', hi: 'क्रिएटर नाइट · भरोसे का उत्सव' },
   tagline: { en: 'Learn what builds trust, and what breaks it.', hi: 'सीखिए भरोसा कैसे बनता है, और कैसे टूटता है।' },
   language: { en: 'Language', hi: 'भाषा' },
   chooseLook: { en: 'Choose your look', hi: 'अपना लुक चुनें' },
@@ -1346,6 +1347,7 @@ const TEX_FILES = {
   grass: ['env/grass_col.jpg', true], grassN: ['env/grass_nrm.jpg', false],
   gravel: ['tex/gravel_col.jpg', true], gravelN: ['tex/gravel_nrm.jpg', false],
   wood: ['tex/wood_col.jpg', true], woodN: ['tex/wood_nrm.jpg', false],
+  timber: ['visual-pack/timber_albedo.webp', true], cork: ['visual-pack/cork_albedo.webp', true], fabric: ['visual-pack/woven_fabric_albedo.webp', true], receipt: ['visual-pack/receipt_paper.webp', true],   // Off the Feed visual pack
   concrete: ['tex/terrazzo_col.webp', true], concreteR: ['tex/terrazzo_rgh.webp', false], concreteN: ['tex/terrazzo_nrm.webp', false],
   hedge: ['tex/hedge_col.jpg', true], hedgeN: ['tex/hedge_nrm.jpg', false],
   leaves: ['tex/leaves_card.webp', true], carpet: ['tex/carpet_col.jpg', true],
@@ -1467,7 +1469,9 @@ function buildMaterials() {
   Object.assign(MAT, {
     grass: antiTile(std('#8fae74', { map: X.grass, normalMap: X.grassN, normalScale: new THREE.Vector2(0.8, 0.8), roughness: 0.96 })),
     gravel: antiTile(std('#b9b1a4', { map: X.gravel, normalMap: X.gravelN, normalScale: new THREE.Vector2(0.7, 0.7), roughness: 0.9 }), 0.11),
-    deck: std('#ffffff', { map: X.wood, normalMap: X.woodN, normalScale: new THREE.Vector2(0.6, 0.6), roughness: 0.62 }),
+    deck: std('#ffffff', { map: X.timber || X.wood, roughness: 0.6 }),   // pack timber albedo: counters, tables, runway, decks
+    fabric: std('#ffffff', { map: X.fabric, roughness: 0.92 }),
+    terracotta: std('#c47a5e', { roughness: 0.78 }),
     concrete: std('#d9d4d2', { map: X.concrete, normalMap: X.concreteN, normalScale: new THREE.Vector2(.18,.18), roughnessMap: X.concreteR, roughness: 0.85, metalness: 0.0 }),
     concreteDark: std('#5b5562', { map: X.concrete, roughnessMap: X.concreteR, roughness: 0.9 }),
     hedge: std('#a9c98f', { map: X.hedge, normalMap: X.hedgeN, normalScale: new THREE.Vector2(1.2, 1.2), roughness: 0.88 }),
@@ -2320,7 +2324,7 @@ function buildChai() {
   STATIC.add(tiledBoxGeo(10, 0.14, 8.4, 2.4), MAT.deck, new THREE.Matrix4().makeTranslation(c.cx, 0.07, c.cz)); addPlatform(c.x0, c.z0, c.x1, c.z1, 0.14);
   // stall: counter, canopy, kettle on coals
   const sx = c.cx + 2.6, sz = c.cz - 2.6;
-  STATIC.box(MAT.deck, 3.8, 1.0, 0.9, sx, 0.64, sz); STATIC.box(MAT.alu, 3.9, 0.04, 1.0, sx, 1.15, sz); colBox(sx - 2.0, sz - 0.5, sx + 2.0, sz + 0.5, 'chaiCounter');
+  STATIC.box(MAT.terracotta, 3.8, 1.0, 0.9, sx, 0.64, sz); STATIC.box(MAT.deck, 3.9, 0.04, 1.0, sx, 1.15, sz);   // terracotta front, timber top (visual pack ref 09) colBox(sx - 2.0, sz - 0.5, sx + 2.0, sz + 0.5, 'chaiCounter');
   STATIC.box(MAT.plum, 3.8, 2.3, 0.15, sx, 2.3, sz - 1.4); for (const s of [-1, 1]) STATIC.cyl(MAT.alu, 0.04, 0.04, 2.9, sx + s * 1.85, 1.6, sz + 0.55);
   const awn = canvasTex(512, 64, (cc, w, h) => { for (let i = 0; i < 16; i++) { cc.fillStyle = i % 2 ? '#fff4e6' : '#E1306C'; cc.fillRect(i * w / 16, 0, w / 16, h); } });
   STATIC.add(boxGeo(4.2, 0.05, 1.6), std('#ffffff', { map: awn, roughness: 0.8 }), new THREE.Matrix4().compose(new THREE.Vector3(sx, 3.05, sz + 0.1), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.22, 0, 0)), new THREE.Vector3(1, 1, 1)));
@@ -3705,6 +3709,20 @@ function captureFestivalPhoto(selfie=false){
     const skeletons=new Set();figure.traverse(o=>{if(o.isSkinnedMesh)skeletons.add(o.skeleton)});skeletons.forEach(s=>s.dispose());
   }
 }
+/* 9:16 story from the post, on the visual pack's story backdrop (live type; nothing is posted anywhere) */
+const STORY_BG = new Image(); STORY_BG.src = 'assets/visual-pack/story_bg.webp';
+async function composeStory(post) {
+  if (!STORY_BG.complete) await new Promise(r => { STORY_BG.onload = STORY_BG.onerror = r; });
+  const W = 1080, H = 1920, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+  if (STORY_BG.naturalWidth) x.drawImage(STORY_BG, 0, 0, W, H); else { x.fillStyle = '#f6efe6'; x.fillRect(0, 0, W, H); }
+  txt(x, 'OFF THE FEED', W / 2, 250, 84, { d: true, w: 800, align: 'center', color: '#2a1d2f' });
+  txt(x, S.lang === 'hi' ? 'क्रिएटर नाइट · भरोसे का उत्सव' : 'Creator Night · a trust festival', W / 2, 312, 36, { w: 600, align: 'center', color: '#8a3d6b' });
+  const pw = 900, ph = pw * post.height / post.width, px = (W - pw) / 2, py = 380;
+  x.save(); x.shadowColor = 'rgba(42,29,47,.28)'; x.shadowBlur = 40; x.shadowOffsetY = 14; rrect(x, px, py, pw, ph, 36); x.fillStyle = '#fff'; x.fill(); x.restore();
+  x.save(); rrect(x, px, py, pw, ph, 36); x.clip(); x.drawImage(post, px, py, pw, ph); x.restore();
+  txt(x, S.lang === 'hi' ? 'अनौपचारिक स्टूडेंट प्रदर्शनी · Instagram/Meta से संबद्ध नहीं' : 'Unofficial student exhibit · not affiliated with Instagram or Meta', W / 2, H - 150, 28, { w: 500, align: 'center', color: '#5d4a63', maxW: W - 120 });
+  return c;
+}
 function composePost(img) {
   const W = 1080, H = 1440, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
   const handle = handleOf(S.alias);
@@ -4096,6 +4114,7 @@ function bindUI() {
   $('btnTour').onclick = () => Tour.toggle(); $('btnSound').onclick = () => toggleSound(); $('btnResearch').onclick = () => Research.toggle();
   $('hpResearch').onclick = () => { closeModal('dlgHelp', true); Research.toggle(true); }; $('hpCredits').onclick = () => $('creditsBox').classList.toggle('hidden');
   $('passSave').onclick = () => passImage().toBlob(b => saveFile('creator-night-pass.png', b, 'image/png'), 'image/png');
+  $('storySave').onclick = () => { if (!Booth.last) return; composeStory(Booth.last).then(cv => cv.toBlob(b => saveFile('creator-night-story.jpg', b, 'image/jpeg'), 'image/jpeg', 0.9)); logEvent('photo', { action: 'story' }); };
   $('photoSave').onclick = () => { if (Booth.last) Booth.last.toBlob(b => saveFile('creator-night-post.jpg', b, 'image/jpeg'), 'image/jpeg', 0.92); logEvent('photo', { action: 'downloaded' }); };
   $('loopSave').onclick = () => Booth.recordLoop();
   $('endBack').onclick = () => { closeModal('dlgEnd'); S.ended = false; const pp = playerPos(); fastTravel(pp.x > EXIT_GATE.x - 1 ? { x: 35.2, z: EXIT_GATE.cz, yaw: Math.PI / 2 } : TRAVEL.entry); }; $('endRestart').onclick = () => restartSession();
@@ -4933,6 +4952,7 @@ function debugAPI() {
     aimControllerAt(what) { const d = window.__xr; if (!d) return null; const CLW = window.TrustRides._claw, o = what === 'drop' ? CLW.button : CLW.stick; const w = o.getWorldPosition(new THREE.Vector3()); rig.updateMatrixWorld(true); const inv = rig.matrixWorld.clone().invert(); const room = w.clone().applyMatrix4(inv); const from = room.clone().add(new THREE.Vector3(0, .25, .35).applyAxisAngle(new THREE.Vector3(0, 1, 0), -rig.rotation.y)); const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(from, room, new THREE.Vector3(0, 1, 0))); d.controllers.right.position.set(from.x, from.y, from.z); d.controllers.right.quaternion.set(q.x, q.y, q.z, q.w); return { room: [room.x, room.y, room.z].map(v => +v.toFixed(2)) }; },
     ar() { return { supported: AR.supported, on: AR.on, mode: AR.mode, station: AR.station, k: rig.scale.x, hitTest: !!AR.hitSrc, camMask: camera.layers.mask, rig: [+rig.position.x.toFixed(2), +rig.position.y.toFixed(2), +rig.position.z.toFixed(2)], bg: !!scene.background }; },
     arStart() { return AR.start(); }, arCommit() { AR.commit(); return AR.mode; }, arMode(m, st) { if (st) AR.station = st; AR.setMode(m); return AR.mode; },
+    storyFor(post) { return composeStory(post); },
     prof() { return { ms: Object.fromEntries(Object.entries(FP.avg).map(([k, v]) => [k, +v.toFixed(2)])), redrawsPerFrame: +FP.redraws.toFixed(2), screens: SCREENS.length, live: SCREENS.filter(s => s.live).length, rayTargets: RAY_TARGETS.length, occluders: occluders.length, occluderTris: occluders.reduce((a, m) => a + (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3, 0) | 0, people: PEOPLE.length, mixersActive: PEOPLE.filter(p => p.ok && p.group.visible).length }; },
     collidersIn(x0, z0, x1, z1) { return colliders.filter(c => c.enabled && (c.type === 'circle' ? c.x + c.r > x0 && c.x - c.r < x1 && c.z + c.r > z0 && c.z - c.r < z1 : c.type === 'box' ? c.x1 > x0 && c.x0 < x1 && c.z1 > z0 && c.z0 < z1 : Math.hypot(c.x - (x0 + x1) / 2, c.z - (z0 + z1) / 2) < Math.hypot(x1 - x0, z1 - z0) / 2 + Math.hypot(c.hw, c.hd))).map(c => ({ n: c.name, t: c.type, x0: +(c.x0 ?? c.x).toFixed?.(2), z0: +(c.z0 ?? c.z).toFixed?.(2), x1: c.x1, z1: c.z1, r: c.r })); },
     trees() { return TREES.map(t => ({ ...t })); },
@@ -4954,14 +4974,14 @@ init().catch(e => { console.error(e); $('ldText').textContent = 'Something went 
 </script>
 <script src="js/trust-labs.js?v=5.0.0" defer></script>
 <script src="js/xr-kit.js?v=5.0.0" defer></script>
-<script src="js/activities.js?v=5.0.0" defer></script>
-<script src="js/activities-niches.js?v=5.0.0" defer></script>
-<script src="js/activities-niches-2.js?v=5.0.0" defer></script>
-<script src="js/activities-physical.js?v=5.0.0" defer></script>
-<script src="js/rides.js?v=5.0.0" defer></script>
+<script src="js/activities.js?v=5.1.0" defer></script>
+<script src="js/activities-niches.js?v=5.1.0" defer></script>
+<script src="js/activities-niches-2.js?v=5.1.0" defer></script>
+<script src="js/activities-physical.js?v=5.1.0" defer></script>
+<script src="js/rides.js?v=5.1.0" defer></script>
 <script src="js/model-slots.js?v=5.0.0" defer></script>
 <script src="js/dj-deck.js?v=5.0.0" defer></script>
 <script src="js/world-visuals.js?v=5.0.0" defer></script>
-<script src="js/social-spaces.js?v=5.0.0" defer></script><script src="js/brand-art.js?v=5.0.0" defer></script>
+<script src="js/social-spaces.js?v=5.1.0" defer></script><script src="js/brand-art.js?v=5.0.0" defer></script>
 </body>
 </html>

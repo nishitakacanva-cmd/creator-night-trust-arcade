@@ -1,0 +1,169 @@
+{
+  "pack": "OFF THE FEED — Creator Night Visual Production Pack (team-supplied, generated concept art)",
+  "provenance": "Supplied by the Creator Night team on 10 Dec 2026; generated imagery per the pack manifest; unofficial student concept, no Meta/Instagram affiliation.",
+  "labels_and_logos": "Blank labels and fascias are kept blank or carry live typography. No partner logos are drawn (none were supplied as separate approved files).",
+  "conversion": "Lanczos resize + WebP (quality 80–86, alpha kept for cutouts). Originals are not shipped.",
+  "references_only": "01–10 (rooms and attractions) are art direction; 1280×720 copies live in docs/art-direction/ and are not loaded by the app.",
+  "assets": [
+    {
+      "file": "assets/visual-pack/sample_lip_mini.webp",
+      "source": "Off_The_Feed_Creator_Night_Visual_Pack/11_sample_beauty_lip_mini.png",
+      "size": "512x512",
+      "alpha": true,
+      "kb": 8.7,
+      "used_for": "Bag: Swiss Beauty sample and Beauty pavilion reward (js/social-spaces.js inventory)"
+    },
+    {
+      "file": "assets/visual-pack/sample_skincare_mini.webp",
+      "source": "Off_The_Feed_Creator_Night_Visual_Pack/12_sample_skincare_mini.png",
+      "size": "512x512",
+      "alpha": true,
+      "kb": 9.1,
+      "used_for": "Bag: Plum sample and Capsule Club skincare capsule"
+    },
+    {
+      "file": "assets/visual-pack/sample_makeup_mini.webp",
+      "source": "Off_The_Feed_Creator_Night_Visual_Pack/13_sample_makeup_mini.png",
+      "size": "512x512",
+      "alpha": true,
+      "kb": 19.7,
+      "used_for": "Bag: Kay Beauty sample"
+    },
+    {
+      "file": "assets/visual-pack/sample_fashion_swatch.webp",
+      "source": "Off_The_Feed_Creator_Night_Visual_Pack/14_sample_fashion_swatch.png",
+      "size": "512x512",
+      "alpha": true,
+      "kb": 24.0,
+      "used_for": "Bag: SNITCH sample, Fashion reward, Capsule Club swatch capsule"
+    },
+    {
+      "file": "assets/visual-pack/sample_luggage_tag.webp",
+      "source": "Off_The_Feed_Creator_Night_Visual_Pack/15_sample_luggage_tag.png",
+      "size": "512x512",
+      "alpha": true,
+      "kb": 14.3,
+      "used_for": "Bag: MOKOBARA sample, Travel reward, Capsule Club tag capsule"
+    },
+    {
+      "file": "assets/visual-pack/sample_drink_carton.webp",
+      "source": "Off_The_Feed_Creator_Night_Visual_Pack/16_sample_drink_carton.png",
+      "size": "512x512",
+      "alpha": true,
+      "kb": 11.5,
+      "used_for": "Bag: Paper Boat sample and Food reward"
+    },
+    {
+      "file": "assets/visual-pack/sample_coffee_pack.webp",
+      "source": "Off_The_Feed_Creator_Night_Visual_Pack/17_sample_coffee_pack.png",
+      "size": "512x512",
+      "alpha": true,
+      "kb": 15.2,
+      "used_for": "Bag: Blue Tokai sample"
+    },
+    {
+      "file": "assets/visual-pack/sample_fitness_band.webp",
+      "source": "Off_The_Feed_Creator_Night_Visual_Pack/18_sample_fitness_band.png",
+      "size": "512x512",
+      "alpha": true,
+      "kb": 29.1,
+      "used_for": "Bag: Boldfit sample and Fitness reward"
+    },
+    {
+      "file": "assets/visual-pack/sample_workbook.webp",
+      "source": "Off_The_Feed_Creator_Night_Visual_Pack/19_sample_workbook.png",
+      "size": "512x512",
+      "alpha": true,
+      "kb": 9.0,
+      "used_for": "Bag: upGrad sample and Education reward"
+    },
+    {
+      "file": "assets/visual-pack/drink_matcha.webp",
+      "source": "Off_The_Feed_Creator_Night_Visual_Pack/20_matcha_cup_reference.png",
+      "size": "384x384",
+      "alpha": true,
+      "kb": 12.3,
+      "used_for": "Caffeine Corner drink selector icon; Capsule Club matcha token; silhouette reference for the 3D iced-matcha cup"
+    },
+    {
+      "file": "assets/visual-pack/drink_chai.webp",
+      "source": "Off_The_Feed_Creator_Night_Visual_Pack/21_chai_cup_reference.png",
+      "size": "384x384",
+      "alpha": true,
+      "kb": 12.0,
+      "used_for": "Caffeine Corner drink selector icon; reference for the 3D cutting-chai glass"
+    },
+    {
+      "file": "assets/visual-pack/drink_coffee.webp",
+      "source": "Off_The_Feed_Creator_Night_Visual_Pack/22_coffee_cup_reference.png",
+      "size": "384x384",
+      "alpha": true,
+      "kb": 10.9,
+      "used_for": "Caffeine Corner drink selector icon; reference for the 3D paper coffee cup"
+    },
+    {
+      "file": "assets/visual-pack/takeaway_card_bg.webp",
+      "source": "Off_The_Feed_Creator_Night_Visual_Pack/23_takeaway_card_background.png",
+      "size": "1080x1350",
+      "alpha": false,
+      "kb": 23.3,
+      "used_for": "Card stock for the six activity takeaway cards (js/activities-niches.js makeCard)"
+    },
+    {
+      "file": "assets/visual-pack/story_bg.webp",
+      "source": "Off_The_Feed_Creator_Night_Visual_Pack/24_story_evidence_background.png",
+      "size": "1080x1920",
+      "alpha": false,
+      "kb": 21.8,
+      "used_for": "Backdrop for “Save as Story (9:16)” in the photo dialog (index.html composeStory)"
+    },
+    {
+      "file": "assets/visual-pack/receipt_paper.webp",
+      "source": "Off_The_Feed_Creator_Night_Visual_Pack/25_receipt_paper_texture.png",
+      "size": "512x1024",
+      "alpha": false,
+      "kb": 6.9,
+      "used_for": "Food pavilion receipt paper mesh"
+    },
+    {
+      "file": "assets/visual-pack/cork_albedo.webp",
+      "source": "Off_The_Feed_Creator_Night_Visual_Pack/26_cork_board_albedo.png",
+      "size": "512x512",
+      "alpha": false,
+      "kb": 79.4,
+      "used_for": "Education evidence wall (pattern under pins and strings)"
+    },
+    {
+      "file": "assets/visual-pack/woven_fabric_albedo.webp",
+      "source": "Off_The_Feed_Creator_Night_Visual_Pack/27_woven_fabric_albedo.png",
+      "size": "512x512",
+      "alpha": false,
+      "kb": 53.3,
+      "used_for": "MAT.fabric; padded rim of the Claim Dunk pit"
+    },
+    {
+      "file": "assets/visual-pack/timber_albedo.webp",
+      "source": "Off_The_Feed_Creator_Night_Visual_Pack/28_timber_albedo.png",
+      "size": "1024x1024",
+      "alpha": false,
+      "kb": 76.8,
+      "used_for": "MAT.deck: counters, cafe tables, runway, decks, ball-pit rack and console, Collab Claw base"
+    },
+    {
+      "file": "assets/visual-pack/entrance_hero.webp",
+      "source": "Off_The_Feed_Creator_Night_Visual_Pack/29_festival_entrance_arch_hero.png",
+      "size": "1600x900",
+      "alpha": false,
+      "kb": 207.0,
+      "used_for": "Welcome card hero with live “OFF THE FEED” type over the blank fascia"
+    },
+    {
+      "file": "assets/visual-pack/collateral_flatlay.webp",
+      "source": "Off_The_Feed_Creator_Night_Visual_Pack/30_festival_collateral_flatlay.png",
+      "size": "1600x900",
+      "alpha": false,
+      "kb": 101.9,
+      "used_for": "Capsule Club / Creator Starter Pack dialog header"
+    }
+  ]
+}

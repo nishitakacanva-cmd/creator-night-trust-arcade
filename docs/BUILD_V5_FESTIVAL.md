@@ -71,6 +71,28 @@ shader compiles and long tasks. They are **not** device frame rates.
 
 No console or page errors in any of these runs (Google sign-in hosts blocked by the sandbox proxy are Chromium noise).
 
+## Off the Feed visual pack (integrated 10 Dec 2026)
+
+All 30 files were reviewed. Twenty are used at runtime as compact WebP (about 0.8 MB in total, originals not shipped); the
+ten room and attraction renders are art direction only. Details: [assets/visual-pack/VISUAL_PACK_MANIFEST.json](../assets/visual-pack/VISUAL_PACK_MANIFEST.json)
+and the reference-by-reference comparison in [docs/art-direction/README.md](art-direction/README.md). Evidence: `docs/qa/v5/visual-pack-integration.jpg`.
+
+| Pack files | Where they now appear |
+|---|---|
+| 29 entrance arch | Welcome card hero, with live “OFF THE FEED · Creator Night” type set over the blank fascia |
+| 20–22 drink references | Icons on the Caffeine Corner menu; three real 3D cup builds (clear iced-matcha cup with layered drink and dome lid, faceted cutting-chai glass, paper coffee cup); the drink level drops as you sip |
+| 11–19 sample cutouts | Bag thumbnails for the nine market samples, the six pavilion rewards and the Capsule Club capsules; labels stay blank and the brand name is live text (no logos were supplied, none are drawn) |
+| 23 takeaway card stock | All six activity takeaway cards, layout set inside the printed frame |
+| 24 story backdrop | New “Save as Story (9:16)” export in the photo dialog |
+| 25 receipt paper | Food pavilion receipt paper |
+| 26 cork | Education evidence wall |
+| 27 woven fabric | Padded rim of the Claim Dunk pit (shared `MAT.fabric`) |
+| 28 timber | Counters, cafe tables, runway, decks, the ball-pit rack and console, the Collab Claw base |
+| 30 collateral flat-lay | Creator Starter Pack header in the Capsule Club dialog |
+| 01–10 references | Terracotta-and-timber Caffeine counter (09), timber claw base (08), padded pit rim (07), cork wall (06); remaining differences listed in the art-direction README |
+
+Regression after the pack: 27/27 desktop and 27/27 on a 390×844 touch phone; drink lifecycle re-run with the new cups.
+
 ## Not verified (stated plainly)
 
 - **No physical phone, tablet or Quest was used.** No “Quest tested” claim; VR/AR ran under IWER emulation only. Hit-test,
@@ -82,6 +104,6 @@ No console or page errors in any of these runs (Google sign-in hosts blocked by 
   Education is the evidence wall itself).
 - Photo studio, fireworks and the market sample flow are the v4 implementations; they passed the regression suite but
   were not rebuilt in this pass.
-- No KTX2 / Meshopt conversion, no new licensed models, no new generated artwork were added in this pass.
+- No KTX2 / Meshopt conversion and no new licensed models in this pass. The visual pack's room renders were not rebuilt one-to-one (see docs/art-direction/README.md).
 - Landscape phone orientation and 360×800 were not separately screenshotted in this pass.
 - The hosted GitHub Pages build has not been verified for this branch (it is not merged).
