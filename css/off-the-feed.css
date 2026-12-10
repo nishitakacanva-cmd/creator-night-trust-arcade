@@ -1,0 +1,66 @@
+/* v4 · Off the Feed build: identity, activity panel, passport recap, exit and ride details. */
+
+/* ---------- start panel identity ---------- */
+#start .admission .avatars{grid-template-columns:repeat(7,1fr)}
+.name-row{display:flex;gap:10px;align-items:center}
+.name-row input,.fld input{flex:1;min-width:0;padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.06);border:1px solid var(--line);color:var(--paper);font:600 16px var(--fd)}
+.name-row input:focus,.fld input:focus{outline:2px solid var(--amber);outline-offset:2px}
+.fld{display:flex;flex-direction:column;gap:6px;margin:12px 0 4px;font:600 13px var(--fd);color:var(--muted)}
+#aliasHandle{margin-top:6px;color:var(--amber)}
+@media (max-width:760px){#start .admission .avatars{grid-template-columns:repeat(4,1fr)}}
+
+/* ---------- activity panel (docked; the 3D scene stays visible) ---------- */
+.act-panel{position:fixed;z-index:46;right:16px;top:84px;bottom:92px;width:min(440px,38vw);display:flex;flex-direction:column;
+  background:rgba(18,14,24,.94);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid var(--line);border-radius:24px;
+  box-shadow:0 24px 70px rgba(0,0,0,.55);color:var(--paper);overflow:hidden}
+.act-panel.hidden{display:none}
+.act-panel header{position:relative;padding:18px 56px 12px 22px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,rgba(255,255,255,.04),transparent)}
+.act-panel header::before{content:"";position:absolute;left:0;right:0;top:0;height:5px;background:var(--grad)}
+.act-kicker{margin:4px 0 2px;font:800 11px var(--fd);letter-spacing:.08em;text-transform:uppercase;color:var(--amber)}
+.act-panel h2{margin:0;font:800 22px var(--fd);line-height:1.15}
+.act-x{position:absolute;right:14px;top:16px;width:36px;height:36px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--paper);font:700 16px var(--fd)}
+.act-dots{display:flex;gap:6px;margin-top:10px}
+.act-dots i{width:22px;height:5px;border-radius:3px;background:rgba(255,255,255,.18)}
+.act-dots i.done{background:#59E3A0}.act-dots i.on{background:var(--amber)}
+.act-body{flex:1;overflow:auto;padding:14px 22px 18px}
+.act-body h3{margin:4px 0 6px;font:800 18px var(--fd)}
+.act-body>p{margin:0 0 12px;color:var(--muted);font:500 15px/1.45 var(--fb)}
+.act-vis{display:block;width:100%;height:auto;border-radius:16px;background:#0d0a12;margin:4px 0 12px}
+.act-card{display:block;width:100%;border-radius:16px;margin:6px 0 12px}
+.act-opts{display:grid;gap:8px}
+.act-opts .btn{text-align:left;padding:12px 14px;display:flex;flex-direction:column;gap:3px}
+.act-opts .btn b{font:700 15px/1.3 var(--fd)}
+.act-opts .btn small{font:500 13px/1.35 var(--fb);color:var(--muted)}
+.act-opts .btn.on{border-color:var(--amber);background:rgba(252,175,69,.14);box-shadow:inset 0 0 0 1px var(--amber)}
+.act-opts .btn:disabled{opacity:.45}
+.act-opts.multi .btn.on b::before{content:"✓ ";color:var(--amber)}
+.act-status{min-height:0;margin:12px 0 0;padding:0;border-radius:14px;font:600 14px/1.45 var(--fb)}
+.act-status:not(:empty){padding:10px 12px;background:rgba(255,255,255,.07)}
+.act-status.ok:not(:empty){background:rgba(31,138,91,.24)}
+.act-status.warn:not(:empty){background:rgba(252,175,69,.18)}
+.act-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:14px}
+.act-fine{margin-top:14px}
+body.activity-open #labLaunchBar,body.activity-open #rideLaunch,body.activity-open #contentCapture,body.activity-open #hint,body.activity-open #pavilionReward{display:none!important}
+@media (max-width:760px){
+  .act-panel{left:8px;right:8px;width:auto;top:auto;bottom:8px;max-height:60vh;border-radius:20px}
+  .act-panel h2{font-size:19px}
+}
+
+/* ---------- rides ---------- */
+.claw-key{display:flex;flex-wrap:wrap;gap:10px;margin:8px 0;font:600 13px var(--fd);color:var(--muted)}
+.claw-key i,.claw-prize i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.claw-prize{padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.07)}
+
+/* ---------- passport recap ---------- */
+.recap{display:grid;gap:12px;margin-top:10px}
+.recap-row{display:grid;grid-template-columns:54px 1fr;gap:12px;align-items:start;padding:12px;border-radius:16px;background:rgba(255,255,255,.05);border:1px solid var(--line)}
+.recap-row .ico{width:54px;height:54px;border-radius:14px;display:grid;place-items:center;font:800 13px var(--fd);background:rgba(255,255,255,.08)}
+.recap-row.done .ico{background:var(--grad);color:#fff}
+.recap-row h4{margin:0 0 4px;font:800 15px var(--fd)}
+.recap-row p{margin:0;color:var(--muted);font:500 14px/1.45 var(--fb)}
+.recap-row .tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.recap-row .tags span{padding:3px 8px;border-radius:999px;font:600 12px var(--fd);background:rgba(255,255,255,.08)}
+.recap-next{padding:12px 14px;border-radius:16px;background:rgba(252,175,69,.12);border:1px solid rgba(252,175,69,.4)}
+
+/* ---------- exit ---------- */
+#exitPrompt{position:fixed;left:50%;bottom:104px;transform:translateX(-50%);z-index:30}

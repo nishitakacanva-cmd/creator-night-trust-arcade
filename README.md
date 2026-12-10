@@ -1,4 +1,6 @@
-# Creator Night · Trust Arcade v3.1
+# Creator Night · Trust Arcade v4
+
+> **v4 ("Off the Feed" brief):** six rebuilt pavilion activities with takeaway cards, VR-operable dialogs and rides, a raised Hype Coaster station, Trust Fall bungee, playable ball pit, one shared identity, a cast crowd with no look-alikes nearby, and a visible exit gate after the sample lounge. Full issue register, matrix, performance and headset notes: [`docs/BUILD_V4_OFF_THE_FEED.md`](docs/BUILD_V4_OFF_THE_FEED.md). Regression suite: `node scripts/verify-offthefeed.cjs desktop <url>`.
 
 [Open the experience](https://nishitakacanva-cmd.github.io/creator-night-trust-arcade/)
 

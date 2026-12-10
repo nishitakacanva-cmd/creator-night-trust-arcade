@@ -2,6 +2,22 @@
 (() => {
   let ctx, lastFocus, clawBusy=false, clawX=50, activeBrand;
   const key='creator-night-trust-wall-v1', sampleKey='creator-night-samples-v1';
+  // Capsule Club catalogue: capsule colour, dialog capsule, bag entry and passport line all use these ids.
+  const CAPSULES=[
+    {id:'skin',name:'Mini skincare sample',color:'#86aba0',detail:'Virtual 5 ml mini · no claims attached',kind:'sample'},
+    {id:'tag',name:'Luggage tag',color:'#e7ac9a',detail:'Virtual travel tag',kind:'sample'},
+    {id:'swatch',name:'Fabric swatch set',color:'#eab863',detail:'Virtual swatches from the fashion pavilion',kind:'sample'},
+    {id:'matcha',name:'Matcha token',color:'#9bbf6a',detail:'Virtual token for the Caffeine Corner',kind:'matcha'}];
+  const OWN_KEY='otf_samples_v1', TXN_KEY='otf_sample_txn';
+  const owned=()=>{try{return JSON.parse(sessionStorage.getItem(OWN_KEY)||'[]')}catch{return []}};
+  function grantCapsule(id){
+    // Idempotent: a sample is granted once, whatever happens to the dialog or the page mid-animation.
+    const list=owned();if(!list.some(x=>x.id===id)){const s=CAPSULES.find(x=>x.id===id);if(s){list.push({id,name:s.name,color:s.color,at:new Date().toISOString()});try{sessionStorage.setItem(OWN_KEY,JSON.stringify(list))}catch{}}}
+    try{sessionStorage.removeItem(TXN_KEY)}catch{}
+  }
+  function settlePendingCapsule(){try{const t=JSON.parse(sessionStorage.getItem(TXN_KEY)||'null');if(t&&t.id)grantCapsule(t.id)}catch{}
+    // One-time migration from the older free-text capsule list.
+    try{const old=JSON.parse(sessionStorage.getItem('creator-night-claw-bag')||'[]');if(old.length){const map={'a mini skincare sample':'skin','a luggage tag':'tag','a fabric swatch set':'swatch','a matcha token':'matcha'};old.forEach(n=>map[n]&&grantCapsule(map[n]));sessionStorage.removeItem('creator-night-claw-bag')}}catch{}}
   const $=id=>document.getElementById(id);
   let notes=[]; try { notes=JSON.parse(localStorage.getItem(key)||'[]').filter(n=>typeof n==='string').map(n=>n.slice(0,160)).slice(-12); } catch{}
   const examples=['Tell me what you actually tried.','Show the gift. Keep the honest opinion.','A beautiful post can still need context.'];
@@ -255,12 +271,12 @@
     // Two-tone capsule shells, each seated on the tray or nested on the layer below.
     const top=new THREE.SphereGeometry(.116,14,8,0,Math.PI*2,0,Math.PI/2);
     const bottom=new THREE.SphereGeometry(.116,14,8,0,Math.PI*2,Math.PI/2,Math.PI/2);
-    const prizes=[mint,lacquer,gold];
+    const prizes=CAPSULES.map(cp=>std(cp.color,{roughness:.38}));
     for(let row=0;row<3;row++)for(let col=0;col<6;col++){
       const px=ox-.69+col*.271,py=1.285,pz=-.66+row*.31;
-      m.add(top,prizes[(row+col)%3],at(px,py,pz));m.add(bottom,enamel,at(px,py,pz));
+      m.add(top,prizes[(row+col)%4],at(px,py,pz));m.add(bottom,enamel,at(px,py,pz));
       m.cyl(brass,.115,.115,.009,px,py,pz,14);
-      if(row===1&&col%2===0){m.add(top,prizes[(col+1)%3],at(px+.13,py+.177,pz));m.add(bottom,enamel,at(px+.13,py+.177,pz))}
+      if(row===1&&col%2===0){m.add(top,prizes[(col+1)%4],at(px+.13,py+.177,pz));m.add(bottom,enamel,at(px+.13,py+.177,pz))}
     }
     const front=mesh(boxGeo(1.79,1.20,.012),new THREE.MeshStandardMaterial({color:0xffffff,transparent:true,opacity:.085,roughness:.14,metalness:.18,depthWrite:false}),g,ox,1.78,.385);
     const play=()=>open('dlgFreebies');
@@ -283,14 +299,14 @@
     // A free-standing gumball dispenser next to the prize window.
     m.cyl(wine,.28,.32,.7,-3.0,.49,-.38,24);m.cyl(brass,.28,.29,.055,-3.0,.86,-.38,24);
     mesh(new THREE.SphereGeometry(.32,24,14),MAT.glass,g,-3.0,1.14,-.38);
-    for(let i=0;i<6;i++)m.add(new THREE.SphereGeometry(.077,12,8),prizes[i%3],at(-3+Math.sin(i*2.4)*.17,1.0+i*.025,-.38+Math.cos(i*2.4)*.13));
+    for(let i=0;i<6;i++)m.add(new THREE.SphereGeometry(.077,12,8),prizes[i%4],at(-3+Math.sin(i*2.4)*.17,1.0+i*.025,-.38+Math.cos(i*2.4)*.13));
     m.cyl(brass,.095,.16,.045,-3,1.45,-.38,20);
     const knob=mesh(cylGeo(.068,.068,.12,12),brass,g,-3,.67,-.075);knob.rotation.x=Math.PI/2;
     ctx.setInteractable(knob,{cue:()=> 'Pick a freebie capsule',onClick:()=>{play();dropClaw()},reach:4.5});
     m.build(g,{name:'capsule_club_fixtures'});
     ctx.colBox(x+ox-1,z-1.01,x+ox+1,z+.59,'clawMachine');ctx.colCircle(x-3,z-.38,.34,'capsules');
     TRAVEL.freebies={x:x-.18,z:z+4.20,yaw:.16};
-    dialog('dlgFreebies','Exit lounge · virtual samples','Capsule Club',`<p class="social-copy">Move the claw, then drop it. Or pick a capsule for a surprise. Your demo sample never depends on a positive review.</p><div class="claw-window" aria-hidden="true"><div class="claw-arm" id="clawArm"></div>${Array.from({length:8},(_,i)=>`<i class="capsule" style="left:${6+i*11}%;bottom:${8+i%3*12}px"></i>`).join('')}</div><div class="btnrow"><button class="btn" id="clawLeft" aria-label="Move claw left">← Left</button><button class="btn pri" id="clawDrop">Drop claw</button><button class="btn" id="clawRight" aria-label="Move claw right">Right →</button><button class="btn" id="capsulePick">Pick a capsule</button></div><p id="freebieResult" class="sample-result" role="status">What will you pick up?</p><p class="fine">If you post about a gift, make “Gifted” clear. Receiving it doesn’t prove it works. Virtual samples only; nothing is shipped.</p>`);
+    dialog('dlgFreebies','Exit lounge · virtual samples','Capsule Club',`<p class="social-copy">Move the claw, then drop it. Or pick a capsule for a surprise. Your demo sample never depends on a positive review.</p><div class="claw-window" aria-hidden="true" data-xr-skip><div class="claw-arm" id="clawArm"></div>${Array.from({length:8},(_,i)=>`<i class="capsule" data-cap="${CAPSULES[i%4].id}" style="left:${6+i*11}%;bottom:${8+i%3*12}px;background:${CAPSULES[i%4].color}"></i>`).join('')}</div><div class="claw-key">${CAPSULES.map(cp=>`<span><i style="background:${cp.color}"></i>${cp.name}</span>`).join(' ')}</div><div class="btnrow"><button class="btn" id="clawLeft" aria-label="Move claw left">← Left</button><button class="btn pri" id="clawDrop">Drop claw</button><button class="btn" id="clawRight" aria-label="Move claw right">Right →</button><button class="btn" id="capsulePick">Pick a capsule</button></div><p id="freebieResult" class="sample-result" role="status">What will you pick up?</p><p class="fine">If you post about a gift, make “Gifted” clear. Receiving it doesn’t prove it works. Virtual samples only; nothing is shipped.</p>`);
     $('clawLeft').onclick=()=>moveClaw(-18);$('clawRight').onclick=()=>moveClaw(18);$('clawDrop').onclick=dropClaw;$('capsulePick').onclick=dropClaw;
   }
   function moveClaw(n){if(clawBusy)return;clawX=Math.max(10,Math.min(90,clawX+n));$('clawArm').style.left=clawX+'%'}
@@ -303,16 +319,17 @@
     const picked=capsules.reduce((near,cap)=>Math.abs(center(cap)-bay.clientWidth*clawX/100)<Math.abs(center(near)-bay.clientWidth*clawX/100)?cap:near);
     const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
     const pause=ms=>new Promise(resolve=>setTimeout(resolve,reduced?20:ms));
+    const sample=CAPSULES.find(x=>x.id===picked.dataset.cap)||CAPSULES[0];
+    if(owned().some(x=>x.id===sample.id)){const left=CAPSULES.filter(x=>!owned().some(o=>o.id===x.id));$('freebieResult').textContent=left.length?'The '+sample.name.toLowerCase()+' is already in your bag. Move the claw to a '+left.map(x=>x.name.toLowerCase()).join(' or ')+' capsule.':'You have collected every Capsule Club sample. Enjoy the rest of the night!';clawBusy=false;return}
+    try{sessionStorage.setItem(TXN_KEY,JSON.stringify({id:sample.id,at:Date.now()}))}catch{}
     controls.forEach(button=>button.disabled=true);
     try{
       const x=center(picked),reach=picked.offsetTop+8;
       arm.style.left=x+'px';arm.style.height=reach+'px';
       $('freebieResult').textContent='Picking your capsule…';ctx.Sound.play('select');await pause(720);
       picked.style.transform='translateY('+ (60-reach)+'px)';arm.style.height='60px';await pause(680);
-      const gifts=['a mini skincare sample','a luggage tag','a fabric swatch set','a matcha token'];
-      const item=gifts[capsules.indexOf(picked)%gifts.length];
-      $('freebieResult').textContent='You picked '+item+'. A gift never requires praise.';
-      try{const bag=JSON.parse(sessionStorage.getItem('creator-night-claw-bag')||'[]');bag.push(item);sessionStorage.setItem('creator-night-claw-bag',JSON.stringify(bag.slice(-40)));revealBag()}catch{}
+      grantCapsule(sample.id);revealBag();
+      $('freebieResult').innerHTML='<span class="claw-prize"><i style="background:'+sample.color+'"></i><b>'+sample.name+'</b> is in your bag. A gift never requires praise or a post.</span>';
       ctx.Sound.play('stamp');
     }finally{
       picked.style.transform='';arm.style.left=clawX+'%';arm.style.height='60px';clawBusy=false;
@@ -352,32 +369,33 @@
       cup.group.quaternion.copy(parent.getWorldQuaternion(cupWorldQuaternion.q ||= new ctx.THREE.Quaternion())).invert();
     }
   }
+  // Fictional creator handles only: the festival never presents real people as attendees.
   const creatorHandles=[
-    ['reel_dancer_1','@ananyapanday'],
-    ['reel_dancer_2','@orry1'],
-    ['reel_camera','@the.rebel.kid'],
-    ['reel_vlogger','@taneesho'],
-    ['reel_reviewer','@shivprizzz'],
-    ['reel_stylist','@vriddhipatwa']
+    ['reel_dancer_1','@anika.moves'],
+    ['reel_dancer_2','@aarav.in.frame'],
+    ['reel_camera','@mehak.shoots.reels'],
+    ['reel_vlogger','@aditi.vlogs.it'],
+    ['reel_reviewer','@yash.unboxed'],
+    ['reel_stylist','@naina.fitcheck']
   ];
   const nameplates=[];
   function labelCreators(){
     for(const [key,handle] of creatorHandles){
       const person=ctx.PEOPLE_BY[key];if(!person?.ok)continue;
       const canvas=document.createElement('canvas');canvas.width=620;canvas.height=110;const c=canvas.getContext('2d');
-      c.fillStyle='#261d2aee';ctx.rrect(c,0,0,620,110,26);c.fill();ctx.txt(c,handle,310,47,34,{align:'center',w:700,color:'#fff2df'});ctx.txt(c,'ILLUSTRATED CREATOR',310,84,19,{align:'center',color:'#e7afc5'});
+      c.fillStyle='#261d2aee';ctx.rrect(c,0,0,620,110,26);c.fill();ctx.txt(c,handle,310,47,34,{align:'center',w:700,color:'#fff2df'});ctx.txt(c,'FICTIONAL CREATOR · SIMULATION',310,84,19,{align:'center',color:'#e7afc5'});
       const texture=new ctx.THREE.CanvasTexture(canvas);texture.colorSpace=ctx.THREE.SRGBColorSpace;
       const sprite=new ctx.THREE.Sprite(new ctx.THREE.SpriteMaterial({map:texture,depthWrite:false}));sprite.name='creator_handle';sprite.position.set(0,2.15,0);sprite.scale.set(2.35,.417,1);person.group.add(sprite);nameplates.push({person,sprite});
     }
   }
   function buildReelCrew(){
     const {Person,PEOPLE_BY}=ctx;for(const p of Object.values(PEOPLE_BY))if(p.base==='drink')handProp(p,p.key==='extra1'?'matcha':'chai');
-    const a=new Person({key:'reel_dancer_1',name:'Meera · Reel crew',model:'Female_Party_02',x:3,z:-10.4,ry:0,base:'dance'});
-    const b=new Person({key:'reel_dancer_2',name:'Aarav · Reel crew',model:'Male_Adult_12',x:4.4,z:-10.4,ry:0,base:'dance'});
-    const filmer=new Person({key:'reel_camera',name:'Ira · Recording a reel',model:'Female_Adult_15',x:3.7,z:-7.8,ry:Math.PI,base:'phone'});handProp(filmer,'phone');
-    const vlogger=new Person({key:'reel_vlogger',name:'Aditi · Festival vlog',model:'Female_Adult_05',x:-4.5,z:10.2,ry:-.6,base:'phone'});
-    const reviewer=new Person({key:'reel_reviewer',name:'Rohan · Product close-up',model:'Male_Adult_06',x:5.1,z:4.0,ry:1.0,base:'phone'});
-    const stylist=new Person({key:'reel_stylist',name:'Tara · Outfit check',model:'Female_Adult_08',x:-5.0,z:-6.0,ry:.9,base:'phone'});
+    const a=new Person({key:'reel_dancer_1',name:'Anika · Reel crew',model:'Female_Adult_17',x:3,z:-10.4,ry:0,base:'dance'});
+    const b=new Person({key:'reel_dancer_2',name:'Aarav · Reel crew',model:'Male_Adult_16',x:4.4,z:-10.4,ry:0,base:'dance'});
+    const filmer=new Person({key:'reel_camera',name:'Mehak · Recording a reel',model:'Female_Adult_04',x:3.7,z:-7.8,ry:Math.PI,base:'phone'});handProp(filmer,'phone');
+    const vlogger=new Person({key:'reel_vlogger',name:'Aditi · Festival vlog',model:'Female_Adult_07',x:-4.5,z:10.2,ry:-.6,base:'phone'});
+    const reviewer=new Person({key:'reel_reviewer',name:'Yash · Product close-up',model:'Male_Adult_20',x:5.1,z:4.0,ry:1.0,base:'phone'});
+    const stylist=new Person({key:'reel_stylist',name:'Naina · Outfit check',model:'Female_Adult_02',x:-5.0,z:-6.0,ry:.9,base:'phone'});
     for(const creator of [vlogger,reviewer,stylist])handProp(creator,'phone');
     handProp(a,'phone');handProp(b,'phone');
     const {THREE,MAT,mesh,cylGeo,boxGeo}=ctx;
@@ -422,11 +440,18 @@
   function inventory(){
     const list=[{title:'Creator Night pass',image:'assets/festival-art/creator_sample_bag_card.webp',detail:'Your festival keepsake',kind:'pass'}];
     let samples=[],rewards=[],capsules=[];
-    try{samples=JSON.parse(sessionStorage.getItem(sampleKey)||'[]');rewards=JSON.parse(sessionStorage.getItem('creator-night-pavilion-rewards')||'[]');capsules=JSON.parse(sessionStorage.getItem('creator-night-claw-bag')||'[]')}catch{}
+    try{samples=JSON.parse(sessionStorage.getItem(sampleKey)||'[]');rewards=JSON.parse(sessionStorage.getItem('creator-night-pavilion-rewards')||'[]');capsules=owned()}catch{}
     samples.forEach(name=>{const brand=brands.find(b=>b.name===name);if(brand)list.push({title:name,image:'assets/brands/'+({'Kay Beauty':'kay_beauty','Plum':'plum','SNITCH':'snitch','MOKOBARA':'mokobara','Swiss Beauty':'swiss_beauty','Paper Boat':'paper_boat','Blue Tokai':'blue_tokai','Boldfit':'boldfit','upGrad':'upgrad'}[name])+'_stall.webp',detail:brand.item,kind:brand.cat==='Coffee'?'coffee':'sample'})});
     rewards.forEach(zone=>list.push({title:zone[0].toUpperCase()+zone.slice(1)+' reward',image:'assets/banners/pav_'+zone+'.webp',detail:'Unlocked by your evidence activity',kind:'sample'}));
-    capsules.forEach(item=>list.push({title:item,image:'assets/rides/entry_collab_claw.webp',detail:'Collected from Capsule Club',kind:'sample'}));
+    capsules.forEach(item=>{const cp=CAPSULES.find(x=>x.id===item.id)||{};list.push({title:item.name,image:capsuleThumb(cp),detail:(cp.detail||'')+' · Capsule Club',kind:cp.kind||'sample'})});
     return list;
+  }
+  const thumbs={};
+  function capsuleThumb(cp){
+    // Thumbnail drawn from the same colour and name as the capsule the claw dropped.
+    if(thumbs[cp.id])return thumbs[cp.id];const cv=document.createElement('canvas');cv.width=cv.height=240;const x=cv.getContext('2d');
+    x.fillStyle='#241a2e';x.fillRect(0,0,240,240);x.beginPath();x.arc(120,104,62,Math.PI,0);x.fillStyle=cp.color||'#ccc';x.fill();x.beginPath();x.arc(120,104,62,0,Math.PI);x.fillStyle='#f3dec0';x.fill();
+    x.fillStyle='#c49b5c';x.fillRect(58,101,124,6);ctx.txt(x,cp.name||'',120,206,20,{align:'center',w:700,color:'#fff2df',maxW:220});return thumbs[cp.id]=cv.toDataURL('image/png');
   }
   function bagModel(parent,scale=1){
     const {THREE,MAT,mesh}=ctx,g=new THREE.Group();g.name='held_sample_bag';parent.add(g);
@@ -483,6 +508,7 @@
     open('dlgBag');
   }
   function setupBag(){
+    settlePendingCapsule();
     dialog('dlgBag','Your festival collection','Everything you picked up', '<p class="fine">Virtual samples, activity rewards and your festival pass.</p><div id="bagItems"></div><p id="bagStatus" role="status"></p>');
     const bag=$('btnBag'),badge=$('bagItemCount');
     bag.onclick=showBag;

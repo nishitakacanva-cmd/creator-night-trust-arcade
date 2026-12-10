@@ -1,1 +1,9 @@
-Six AI-assisted, reference-led illustrated creator avatars, generated for this unofficial fan/student concept on 27 November 2026. Two WebP atlases preserve transparent backgrounds. The picker and scene share the same artwork. Artworks are camera-facing planes with gentle movement, rather than custom rigged 3D likenesses. The generic rigged crowd remains separate. No endorsement or participation is implied.
+# Characters
+
+Version 4 (Off the Feed build) retired the camera-facing illustrated creator planes.
+Every person in the festival, including the visitor, is now a rigged 3D body
+(Microsoft Rocketbox, MIT licence — see `assets/avatars/LICENSE-Rocketbox.md`).
+
+The illustrated atlases were removed because they depicted real, named creators and
+attached their real handles to the visitor's identity and photo prints. All creators
+in the experience are now fictional (names and handles are invented for the simulation).

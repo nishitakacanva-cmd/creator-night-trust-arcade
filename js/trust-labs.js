@@ -4,12 +4,12 @@
   const NOTES_KEY = 'trust_arcade_v3_field_notes';
 
   const ZONE_LAB_META = {
-    fashion: { kicker: 'FASHION ATELIER · SOURCE CREDIBILITY', title: 'Inspect the Gifted Jacket', btn: 'Inspect Jacket & Edit Post' },
-    food: { kicker: 'FOOD TASTING ROOM · FRAMING & CONTEXT', title: 'Taste First, Reveal Context Second', btn: 'Open Tasting Table' },
-    beauty: { kicker: 'BEAUTY STUDIO · PRESENTATION VS EVIDENCE', title: 'Separate Studio Polish From Proof', btn: 'Inspect Serum & Use Diary' },
-    fitness: { kicker: 'FITNESS LAB · CLAIM SCOPE & RISK', title: 'Match Claim Wording to Evidence', btn: 'Inspect Claims & Support' },
-    travel: { kicker: 'TRAVEL PORTAL · SELECTIVE ATTENTION', title: 'Widen the Postcard Crop', btn: 'Widen Resort Frame' },
-    education: { kicker: 'EDUCATION WORKBENCH · SOURCE INDEPENDENCE', title: 'Trace the Evidence Trail', btn: 'Open Evidence Workbench' },
+    fashion: { kicker: 'FASHION ATELIER · SOURCE CREDIBILITY', title: 'Fit Check, Reality Check', btn: 'Start: Fit Check, Reality Check' },
+    food: { kicker: 'FOOD TASTING ROOM · FRAMING & CONTEXT', title: 'The Blind Bite Club', btn: 'Start: The Blind Bite Club' },
+    beauty: { kicker: 'BEAUTY STUDIO · PRESENTATION VS EVIDENCE', title: 'Glow Booth / Reality Booth', btn: 'Start: Glow Booth / Reality Booth' },
+    fitness: { kicker: 'FITNESS LAB · CLAIM SCOPE & RISK', title: 'Big Claim Energy', btn: 'Start: Big Claim Energy' },
+    travel: { kicker: 'TRAVEL PORTAL · SELECTIVE ATTENTION', title: 'POV: You Booked the Reel', btn: 'Start: POV, You Booked the Reel' },
+    education: { kicker: 'EDUCATION WORKBENCH · SOURCE INDEPENDENCE', title: 'The Receipt Room', btn: 'Start: The Receipt Room' },
     stage: { kicker: 'MAIN STAGE · TRUST REPAIR FINALE', title: 'Attach a Visible Correction', btn: 'Open Trust Repair Case' },
     lawn: { kicker: 'MAIN STAGE · TRUST REPAIR FINALE', title: 'Attach a Visible Correction', btn: 'Open Trust Repair Case' },
   };
@@ -64,10 +64,10 @@
       const bar = document.createElement('div');
       bar.id = 'labLaunchBar';
       bar.className = 'hidden';
-      bar.innerHTML = `<button type="button" class="lab-launch-btn" id="labLaunchBtn"><span class="lab-launch-dot"></span><span id="labLaunchText">Inspect Lab</span></button>`;
+      bar.innerHTML = `<button type="button" class="lab-launch-btn" id="labLaunchBtn"><span class="lab-launch-dot"></span><span id="labLaunchText">Start the activity</span></button>`;
       document.body.appendChild(bar);
       bar.querySelector('#labLaunchBtn').addEventListener('click', () => {
-        if (activeZone && ZONE_LAB_META[activeZone]) openLab(activeZone);
+        if (activeZone && ZONE_LAB_META[activeZone]) window.TrustLabs.openLab(activeZone);
       });
     }
     if (!document.getElementById('dlgLab')) {
@@ -104,6 +104,7 @@
   }
 
   function openLab(zoneId) {
+    if (window.TrustActivities && window.TrustActivities.handles(zoneId)) { window.TrustActivities.open(zoneId); return; }
     ensureDOM();
     const key = zoneId === 'lawn' ? 'stage' : zoneId;
     const meta = ZONE_LAB_META[key];
@@ -503,7 +504,7 @@
         if (btnrow) card.insertBefore(box, btnrow); else card.appendChild(box);
       }
       if (!entries.length) {
-        box.innerHTML = `<h4>Your Field-Note Takeaway</h4><div>Explore any learning pavilion and tap <b>Inspect Lab</b> to record your own evidence notes here.</div>`;
+        box.innerHTML = `<h4>Your Field-Note Takeaway</h4><div>Play any pavilion activity or ride and your takeaways will collect here and in your passport recap.</div>`;
       } else {
         box.innerHTML = `<h4>Your Field-Note Takeaway (${entries.length} recorded)</h4><ul></ul>`;
         for (const entry of entries) {
@@ -527,6 +528,13 @@
     }
   }
 
-  window.TrustLabs = { saveNote, openLab, closeLab, updateZoneTrigger, renderFieldNotesHook };
+  // Field notes from rides and activities that manage their own completion.
+  function recordNote(zone, summary) {
+    const notes = loadNotes();
+    notes[zone] = { summary, at: new Date().toISOString() };
+    try { sessionStorage.setItem(NOTES_KEY, JSON.stringify(notes)); } catch (_) {}
+    renderFieldNotesHook();
+  }
+  window.TrustLabs = { saveNote, recordNote, loadNotes, openLab, closeLab, updateZoneTrigger, renderFieldNotesHook };
   document.addEventListener('DOMContentLoaded', () => { ensureDOM(); renderFieldNotesHook(); });
 })();
