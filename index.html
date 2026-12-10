@@ -2086,9 +2086,11 @@ function buildGates() {
       txt(c, gt.id.startsWith('core') ? (S.lang === 'hi' ? 'मोड़ ' : 'FORK ') + gt.id.slice(4) + '/3' : L(PLACES[gt.id]).toUpperCase(), 26, 46, 30, { d: true, w: 800, color: PALETTE.amber });
       fitPara(c, L(txtG.q), 26, 56, w - 52, h - 70, 46, { w: 600 });
     } });
-    q.mesh.position.set(0, 2.65, 0.02); g.add(q.mesh);
+    const core = gt.id.startsWith('core');
+    q.mesh.position.set(0, core ? 2.2 : 2.45, 0.02); g.add(q.mesh);   // core forks: just above eye height, readable from the approach
     const opts = [];
-    lanes.forEach((s, li) => {   // lane li: 0 = local -x side, 1 = local +x
+    if (core) { buildBooms(gt, g, half, txtG, opts); }
+    else lanes.forEach((s, li) => {   // lane li: 0 = local -x side, 1 = local +x
       const isGood = (gt.axis === 'z' ? li : (gt.dir < 0 ? 1 - li : li)) === gt.good;
       const label = isGood ? txtG.good : txtG.bad;
       const o = new CanvasScreen({ name: `gateO_${gt.id}_${li}`, w: half - 0.35, h: 0.56, ppm: 400, interactive: false, emissive: 0.8, draw: (c, w, h) => {
@@ -2108,12 +2110,37 @@ function buildGates() {
       txt(c, '✗ ' + L(txtG.bad), 30, 112, 28, { w: 700, color: '#fff', maxW: w - 60 });
       fitPara(c, L(txtG.whyBad), 30, 128, w - 60, h - 150, 30, { w: 500, color: 'rgba(255,235,240,.92)' });
     } });
-    if (gt.axis === 'z') { const lx = bad === 0 ? gt.c - 1.4 : gt.c + 1.4; board.mesh.position.set(lx, 1.35, gt.at - gt.len + 0.62); }
+    if (gt.axis === 'z' && gt.id.startsWith('core')) { const lx = bad === 0 ? gt.c - 1.25 : gt.c + 1.25; board.mesh.position.set(lx, 1.62, gt.at - 0.35); board.mesh.scale.setScalar(0.92); }
+    else if (gt.axis === 'z') { const lx = bad === 0 ? gt.c - 1.4 : gt.c + 1.4; board.mesh.position.set(lx, 1.35, gt.at - gt.len + 0.62); }
     else { const end = gt.at + gt.dir * gt.len, lz = bad === 0 ? gt.c - 1.3 : gt.c + 1.3; board.mesh.position.set(end - gt.dir * 0.62, 1.35, lz); board.mesh.rotation.y = gt.dir < 0 ? Math.PI / 2 : -Math.PI / 2; }
     WORLD.add(board.mesh); board.mesh.visible = false;
     const red = new THREE.PointLight('#ff3355', 0, 4.5, 2); red.position.copy(board.mesh.position).add(new THREE.Vector3(0, 0.6, 0)); WORLD.add(red);
-    REFS.gates[gt.id] = { group: g, q, opts, board, red };
+    REFS.gates[gt.id] = { group: g, q, opts, board, red, core: gt.id.startsWith('core') };
   }
+}
+/* Core forks: one boom barrier per lane, the option printed on the boom at chest height. A supported answer lifts that
+   boom (the route visibly opens); the other answer shakes its boom, lights red and explains. Colliders follow the booms. */
+function buildBooms(gt, g, half, txtG, opts) {
+  g.updateMatrixWorld(true);
+  [-1, 1].forEach((s, li) => {
+    const isGood = li === gt.good, label = isGood ? txtG.good : txtG.bad, len = half - 0.3;
+    const post = mesh(boxGeo(0.14, 1.25, 0.14), MAT.plum, g, s * (half - 0.14), 0.62, 0); post.castShadow = true;
+    const lamp = mesh(sphGeo(0.06, 12, 8), std('#3a2f40', { emissive: '#ffffff', emissiveIntensity: 0, roughness: 0.4 }), g, s * (half - 0.14), 1.3, 0); lamp.userData.dynamic = true;
+    const pivot = new THREE.Group(); pivot.position.set(s * (half - 0.14), 1.02, 0.1); pivot.userData.dynamic = true; g.add(pivot);
+    const arm = mesh(boxGeo(len, 0.07, 0.07), MAT.whiteGloss, pivot, -s * len / 2, 0, 0);
+    for (let k = 0; k < 4; k++) mesh(boxGeo(0.16, 0.072, 0.075), std('#E1306C', { roughness: 0.5 }), pivot, -s * (0.35 + k * len / 4.2), 0, 0);
+    const sign = new CanvasScreen({ name: `gateO_${gt.id}_${li}`, w: Math.min(1.7, len - 0.25), h: 0.5, ppm: 420, interactive: false, emissive: 0.85, draw: (c, w, h) => {
+      c.fillStyle = '#f6ecf2'; rrect(c, 0, 0, w, h, 20); c.fill(); c.fillStyle = gradFill(c, 0, 0, w, 0); c.fillRect(14, h - 7, w - 28, 5);
+      fitPara(c, L(label), 18, 8, w - 36, h - 20, 40, { w: 700, color: '#1A1522', align: 'left' });
+    } });
+    sign.mesh.position.set(-s * len / 2, -0.3, 0.05); pivot.add(sign.mesh); sign.mesh.raycast = THREE.Mesh.prototype.raycast;
+    const pick = { cue: () => (S.gates[gt.id]?.passed ? (isGood ? 'Open — walk through' : L(label)) : (S.lang === 'hi' ? 'चुनें: ' : 'Choose: ') + L(label)), reach: 5, outline: false, onClick: () => Maze.choose(gt, isGood) };
+    setInteractable(sign.mesh, pick); setInteractable(arm, Object.assign({}, pick, { outline: true }));
+    // collider across this lane at the gate line (world AABB of the lane opening)
+    const a = g.localToWorld(new THREE.Vector3(s > 0 ? 0.2 : -half + 0.02, 0, -0.12)), b = g.localToWorld(new THREE.Vector3(s > 0 ? half - 0.02 : -0.2, 0, 0.18));
+    const col = colBox(a.x, a.z, b.x, b.z, 'mazeBoom');
+    opts.push({ screen: sign, good: isGood, pivot, lamp, col, s, ang: 0, shake: 0 });
+  });
 }
 function buildHub() {
   const { x0, x1, z0, z1 } = MAZE.hub, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
@@ -3221,36 +3248,75 @@ function standScreen(id, name, lx, lz, w, h, draw, y = 1.55) {
 
 /* ---------- maze gates ---------- */
 const Maze = {
+  walking: null,
   setup(){
-    const guide=document.createElement('section');guide.id='mazeGuide';guide.className='hidden';guide.setAttribute('aria-label','Trust Maze choice');document.body.append(guide);
+    const guide=document.createElement('section');guide.id='mazeGuide';guide.className='hidden';guide.setAttribute('aria-label','Trust Maze');document.body.append(guide);
+    const intro=new CanvasScreen({name:'maze_intro',w:2.3,h:1.05,ppm:330,cue:()=>'Trust Maze',draw:(c,w,h,s)=>this.drawIntro(c,w,h,s)});intro.mesh.position.set(-3.35,1.55,MAZE.z1+1.6);intro.mesh.rotation.y=.42;WORLD.add(intro.mesh);this.intro=intro;for(const sx of [-.95,.95]){const leg=mesh(boxGeo(.07,1.05,.07),MAT.plum,WORLD,0,0,0);leg.position.copy(intro.mesh.localToWorld(new THREE.Vector3(sx,-.52,-.04)));leg.position.y=.52;leg.rotation.y=.42;}colOBB(-3.35,MAZE.z1+1.6,1.15,.12,.42,'mazeIntro');
+  },
+  core(){return GATES.slice(0,3)},
+  passedN(){return this.core().filter(g=>S.gates[g.id]?.passed).length},
+  drawIntro(c,w,h,s){
+    c.fillStyle='rgba(18,13,24,.94)';rrect(c,0,0,w,h,28);c.fill();c.fillStyle=gradFill(c,0,0,w,0);c.fillRect(24,h-9,w-48,6);
+    txt(c,S.lang==='hi'?'ट्रस्ट मेज़ · 3 मोड़':'TRUST MAZE · 3 FORKS',28,56,40,{d:true,w:800,color:PALETTE.amber});
+    fitPara(c,S.lang==='hi'?'हर मोड़ पर वह रास्ता चुनें जिसके दावे पर आप भरोसा करेंगे। सही जवाब पर बैरियर उठता है; गलत पर वजह दिखती है और आप फिर चुन सकते हैं।':'At each fork, pick the lane whose claim you would trust. A supported answer lifts that barrier; the other one explains why and lets you choose again.',28,70,w-56,130,30,{w:500});
+    const n=this.passedN();for(let i=0;i<3;i++){c.beginPath();c.arc(40+i*44,232,15,0,7);c.fillStyle=i<n?'#59E3A0':'rgba(255,255,255,.18)';c.fill();}
+    txt(c,n>=3?(S.lang==='hi'?'पूरा हुआ':'Complete'):(n+' / 3'),180,241,26,{w:700});
+    uiBtn(c,s,'skip',w-300,h-92,272,64,S.lang==='hi'?'मेज़ छोड़ें → प्लाज़ा':'Skip to the plaza',{kind:'ghost',size:24,onClick:()=>this.skip()});
+  },
+  skip(){
+    // Labelled bypass: the visitor chose it, and is told where they are going and that the maze stays open.
+    toast(S.lang==='hi'?'मेज़ छोड़ रहे हैं — प्लाज़ा तक ले जा रहे हैं। मेज़ बाद में भी खुला है।':'Skipping the maze — taking you to the Trust Plaza. The maze stays open if you want it later.');
+    logEvent('maze_skip',{passed:this.passedN()});fastTravel({x:0,z:9.6,yaw:0});
   },
   guide(){
     const box=$('mazeGuide');if(!box)return;
-    const gate=GATES.slice(0,3).find(gt=>!S.gates[gt.id]?.passed);
-    const nearby=Math.abs(player.x)<3.2&&player.z>12&&player.z<25.5;
-    const on=S.started&&nearby&&!S.ui.modal&&!Shot.active&&!_isTraveling&&!!gate;   // only at the choice gates, so it never competes with other zones
+    const nearby=Math.abs(player.x)<3.4&&player.z>11.5&&player.z<24.5;
+    const gate=this.core().find(gt=>!S.gates[gt.id]?.passed&&player.z>gt.at-gt.len-.4);
+    const fb=this.feedback&&this.feedback.t>0?this.feedback:null;
+    const on=S.started&&nearby&&!S.ui.modal&&!Shot.active&&!_isTraveling&&!XRS.active&&(!!gate||!!fb);
     box.classList.toggle('hidden',!on);if(!on)return;
-    const text=GATE_TEXT[gate.id],key=gate.id+S.lang;
+    const key=(fb?'fb'+fb.id+fb.correct:gate.id)+S.lang+this.passedN();
     if(box.dataset.gate===key)return;box.dataset.gate=key;box.replaceChildren();
-    const progress=document.createElement('small');progress.textContent=(S.lang==='hi'?'मोड़ ':'GATE ')+gate.id.slice(-1)+' / 3';box.append(progress);
-    const heading=document.createElement('h3');heading.textContent=L(text.q);box.append(heading);
-    for(const correct of [gate.good===0,gate.good===1]){
-      const button=document.createElement('button');button.className='btn';button.textContent=L(correct?text.good:text.bad);button.onclick=()=>this.choose(gate,correct);box.append(button);
+    const progress=document.createElement('small');progress.textContent=(S.lang==='hi'?'मोड़ ':'FORK ')+(fb?fb.id:gate.id).slice(-1)+' / 3 · '+this.passedN()+' ✓';box.append(progress);
+    if(fb){
+      const t=GATE_TEXT[fb.id];const h=document.createElement('h3');h.textContent=(fb.correct?'✓ ':'↺ ')+L(fb.correct?t.whyGood:t.whyBad);box.append(h);
+      const next=document.createElement('button');next.className='btn pri';
+      if(fb.correct){next.textContent=S.lang==='hi'?'आगे चलें →':'Walk through →';next.onclick=()=>{this.walkThrough(GATES.find(g=>g.id===fb.id));};}
+      else{next.textContent=S.lang==='hi'?'दूसरा रास्ता चुनें':'Choose again';next.onclick=()=>{this.feedback=null;box.dataset.gate='';};}
+      box.append(next);return;
     }
-    const hint=document.createElement('p');hint.textContent=S.lang==='hi'?'सही जवाब चुनने पर अगला रास्ता खुलता है।':'Choose the supported answer to continue through the gate.';box.append(hint);
+    const text=GATE_TEXT[gate.id];
+    const heading=document.createElement('h3');heading.textContent=L(text.q);box.append(heading);
+    const goodLeft=gate.good===0;
+    for(const li of [0,1]){const correct=li===gate.good;const button=document.createElement('button');button.className='btn';button.textContent=(li===0?'◀ ':'')+L(correct?text.good:text.bad)+(li===1?' ▶':'');button.onclick=()=>this.choose(gate,correct);box.append(button);}
+    const hint=document.createElement('p');hint.textContent=S.lang==='hi'?'बैरियर पर टैप करें या यहाँ चुनें। सही जवाब पर रास्ता खुलता है।':'Tap a barrier or choose here. A supported answer opens that lane.';box.append(hint);
+    const sk=document.createElement('button');sk.className='btn ghost';sk.textContent=S.lang==='hi'?'मेज़ छोड़ें':'Skip the maze';sk.onclick=()=>this.skip();box.append(sk);
   },
   choose(gt, correct) {
     const st = S.gates[gt.id] ||= { passed: false, wrong: 0 };
+    if (st.passed && correct) { this.walkThrough(gt); return; }
     if (correct && !st.passed) S.meter = clamp(S.meter + 10, 0, 100);
     if (correct) st.passed = true;
-    else { st.wrong++; st.showT = 4; }
-    toast(L(correct ? GATE_TEXT[gt.id].whyGood : GATE_TEXT[gt.id].whyBad), correct ? 'ok' : '');
+    else { st.wrong++; st.showT = 6; const o = REFS.gates[gt.id]?.opts?.find(x => !x.good); if (o) o.shake = .6; }
+    this.feedback = { id: gt.id, correct, t: 8 }; const box = $('mazeGuide'); if (box) box.dataset.gate = '';
+    if (XRS.active || !gt.id.startsWith('core')) toast(L(correct ? GATE_TEXT[gt.id].whyGood : GATE_TEXT[gt.id].whyBad), correct ? 'ok' : '');
     playFeedback(correct ? 'success' : 'select');
-    logEvent('maze_choice', { gate: gt.id, correct }); persistSoon(); updateHUD();
-    if(correct&&gt.id.startsWith('core')){
-      fastTravel({x:gt.c+(gt.good===0?-1.4:1.4),z:gt.at-gt.len-.45,yaw:0});
-      $('mazeGuide')?.classList.add('hidden');
-    }
+    logEvent('maze_choice', { gate: gt.id, correct }); persistSoon(); updateHUD(); this.intro?.invalidate();
+  },
+  safeAt(x, z) { for (let k = 0; k < 12; k++) { if (!pointBlocked(x, z)) return { x, z }; z -= 0.25; } return null; },
+  walkThrough(gt) {
+    // A short, visible walk through the opened lane to a waypoint checked against hedges and posts. No jump cuts.
+    if (XRS.active || !gt || this.walking) return; this.feedback = null;
+    const lane = gt.c + (gt.good === 0 ? -1.4 : 1.4), next = this.core().find(g => !S.gates[g.id]?.passed);
+    const dest = this.safeAt(lane * 0.35 + gt.c * 0.65, gt.at - gt.len - 0.55); if (!dest) return;
+    this.walking = { pts: [{ x: player.x, z: player.z }, { x: lane, z: gt.at + 0.6 }, { x: lane, z: gt.at - gt.len + 0.2 }, dest], t: 0, dur: 2.2 };
+    keys.clear(); player.vx = player.vz = 0;
+  },
+  updateWalk(dt) {
+    const w = this.walking; if (!w) return; w.t += dt / w.dur; const k = Math.min(1, w.t), seg = Math.min(w.pts.length - 2, Math.floor(k * (w.pts.length - 1))), f = k * (w.pts.length - 1) - seg;
+    const a = w.pts[seg], b = w.pts[seg + 1], e = f * f * (3 - 2 * f); player.x = a.x + (b.x - a.x) * e; player.z = a.z + (b.z - a.z) * e;
+    player.yaw = lerp(player.yaw, Math.atan2(-(b.x - a.x), -(b.z - a.z)), Math.min(1, dt * 6)); player.pitch = lerp(player.pitch, -0.05, Math.min(1, dt * 4));
+    if (k >= 1 || keys.size) this.walking = null;
   },
   inLane(gt, p) {
     if (gt.axis === 'z') { if (p.z > gt.at || p.z < gt.at - gt.len) return -1; if (p.x >= gt.c - 2.6 && p.x <= gt.c - 0.2) return 0; if (p.x >= gt.c + 0.2 && p.x <= gt.c + 2.6) return 1; return -1; }
@@ -3258,13 +3324,26 @@ const Maze = {
     if (p.z >= gt.c - 2.4 && p.z <= gt.c - 0.2) return 0; if (p.z >= gt.c + 0.2 && p.z <= gt.c + 2.4) return 1; return -1;
   },
   update(dt, p) {
+    if (this.feedback) { this.feedback.t -= dt; if (this.feedback.t <= 0) { this.feedback = null; const box = $('mazeGuide'); if (box) box.dataset.gate = ''; } }
+    this.updateWalk(dt);
     for (const gt of GATES) {
       const st = (S.gates[gt.id] = S.gates[gt.id] || { passed: false, wrong: 0, inBad: false });
       if (st.showT > 0) st.showT -= dt;
-      const state = REFS.gates[gt.id];
-      if (state) state.board.mesh.visible = st.showT > 0;
+      const state = REFS.gates[gt.id]; if (!state) continue;
+      state.board.mesh.visible = st.showT > 0;
+      if (!state.core) continue;
+      for (const o of state.opts) {
+        const open = o.good && st.passed, target = open ? 1.38 : 0;   // lift ~79°: the lane visibly opens and stays open on revisit and reload
+        o.ang += (target - o.ang) * Math.min(1, dt * 3.2); o.shake = Math.max(0, o.shake - dt);
+        o.pivot.rotation.z = -o.s * o.ang + (o.shake > 0 ? Math.sin(o.shake * 40) * 0.05 * o.shake : 0);
+        o.col.enabled = !(open && o.ang > 0.9);
+        o.lamp.material.emissive.set(open ? '#59E3A0' : (o.shake > 0 || (!o.good && st.wrong > 0)) ? '#FF4D6D' : '#ffffff'); o.lamp.material.emissiveIntensity = open || o.shake > 0 ? 1.6 : (!o.good && st.wrong > 0 ? .9 : .25);
+      }
     }
-    const h = MAZE.hub; if (p.x > h.x0 && p.x < h.x1 && p.z > h.z0 && p.z < h.z1 && ['core1', 'core2', 'core3'].every(k => S.gates[k] && S.gates[k].passed) && !S.stamps.maze) { Games.stamp('maze'); toast(T('mazeDone'), 'ok'); }
+    const h = MAZE.hub, inHub = p.x > h.x0 && p.x < h.x1 && p.z > h.z0 && p.z < h.z1;
+    if (inHub && this.core().every(k => S.gates[k.id]?.passed) && !S.stamps.maze) { Games.stamp('maze'); toast(T('mazeDone'), 'ok'); playFeedback('success'); window.TrustLabs?.recordNote?.('maze', S.lang === 'hi' ? 'ट्रस्ट मेज़: तीनों मोड़ पार — लेबल पोस्ट पर, दावे का सबूत, और पैसे के बदले राय नहीं।' : 'Trust Maze: all three forks — labels belong on the post, claims need evidence you can check, and paid praise is not an opinion.'); this.intro?.invalidate(); }
+    // People who skip still leave with the lesson (once), and can walk the maze later.
+    if (inHub && !S.stamps.maze && !S.mazeBypassNoted && this.passedN() < 3) { S.mazeBypassNoted = true; window.TrustLabs?.recordNote?.('maze', 'Trust Maze (skipped for now): its three forks ask where a #gifted label goes, what evidence a claim needs, and whether paid praise is still your opinion. The arch at the entrance is always open.'); persistSoon(); }
   },
 };
 
@@ -4609,7 +4688,7 @@ const FP = { avg: {}, last: 0, redraws: 0, mark(k) { const n = performance.now()
 function frame(dt, draw = true) {
   FP.last = performance.now();
   frameN++; FRAME_DRAW = draw; if (frameN % 30 === 0) updateLightBudget();
-  updateMovement(dt); applyRig(dt); FP.mark('move');
+  if (!Maze.walking) updateMovement(dt); applyRig(dt); FP.mark('move');
   Show.update(dt); FP.mark('show'); updatePeople(dt); Self.update(dt, player.moving); FP.mark('people'); window.TrustSocial?.updateHeldProps(); updateGames(dt);
   updateXR(dt); VRPanel.update(dt); window.TrustXR?.update(dt); FP.mark('xr'); window.TrustRides?.update(dt); FP.mark('rides'); window.TrustActivities?.update(dt); FP.mark('activities');
   if (frameN % 3 === 0 && (!S.ui.modal || S.ui.modal === 'activity')) updateHover(); Manip.tick(); FarCull.update(); FP.mark('hover');
@@ -4742,6 +4821,9 @@ function debugAPI() {
     // Drive a press on whatever is under a screen point (or the centre), as a mouse/touch would: down → moves → up.
     pressAt(x, y, src = 'mouse') { const res = x < 0 ? pickCenter() : pickScreen(x, y); return Manip.begin(res, src, 99, x, y) || (activate(res, src), false); },
     dragTo(x, y) { Manip.move(x, y); return !!Manip.cur; }, release(x = -1, y = -1, cancel = false) { Manip.end(x, y, cancel); },
+    maze() { return { gates: Object.fromEntries(['core1', 'core2', 'core3'].map(k => [k, { passed: !!S.gates[k]?.passed, wrong: S.gates[k]?.wrong || 0, booms: REFS.gates[k]?.opts?.map(o => ({ good: o.good, ang: +o.ang.toFixed(2), blocking: o.col.enabled })) }])), stamp: !!S.stamps.maze, guide: !$('mazeGuide')?.classList.contains('hidden'), guideText: $('mazeGuide')?.innerText?.slice(0, 160), walking: !!Maze.walking, feedback: Maze.feedback && { id: Maze.feedback.id, correct: Maze.feedback.correct } }; },
+    where() { const p = playerPos(); return { x: +p.x.toFixed(2), z: +p.z.toFixed(2), zone: S.zone }; },
+    _boomScreens(id) { return (REFS.gates[id]?.opts || []).map(o => { o.screen.mesh.updateWorldMatrix(true, false); const v = new THREE.Vector3().setFromMatrixPosition(o.screen.mesh.matrixWorld).project(activeCamera); return { good: o.good, x: (v.x + 1) / 2 * window.innerWidth, y: (1 - v.y) / 2 * window.innerHeight }; }); },
     prof() { return { ms: Object.fromEntries(Object.entries(FP.avg).map(([k, v]) => [k, +v.toFixed(2)])), redrawsPerFrame: +FP.redraws.toFixed(2), screens: SCREENS.length, live: SCREENS.filter(s => s.live).length, rayTargets: RAY_TARGETS.length, occluders: occluders.length, occluderTris: occluders.reduce((a, m) => a + (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3, 0) | 0, people: PEOPLE.length, mixersActive: PEOPLE.filter(p => p.ok && p.group.visible).length }; },
     collidersIn(x0, z0, x1, z1) { return colliders.filter(c => c.enabled && (c.type === 'circle' ? c.x + c.r > x0 && c.x - c.r < x1 && c.z + c.r > z0 && c.z - c.r < z1 : c.type === 'box' ? c.x1 > x0 && c.x0 < x1 && c.z1 > z0 && c.z0 < z1 : Math.hypot(c.x - (x0 + x1) / 2, c.z - (z0 + z1) / 2) < Math.hypot(x1 - x0, z1 - z0) / 2 + Math.hypot(c.hw, c.hd))).map(c => ({ n: c.name, t: c.type, x0: +(c.x0 ?? c.x).toFixed?.(2), z0: +(c.z0 ?? c.z).toFixed?.(2), x1: c.x1, z1: c.z1, r: c.r })); },
     trees() { return TREES.map(t => ({ ...t })); },
