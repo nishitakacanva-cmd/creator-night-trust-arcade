@@ -166,7 +166,7 @@
     const rec = { id, mesh: root, hit, map, extra, mark, y0: top, name: hit.name }; PROPS.push(rec);
     c.setInteractable(hit, {
       reach: extra.reach || 3.6, outline: extra.outline !== false,
-      cue: () => { if (!cur || cur.id !== id) return L(extra.startCue || DEFS[id].verb); const r = optFor(id, rec); if (r && r.o) return (extra.cue ? L(extra.cue) + ' · ' : '') + L(r.o.label); return L(extra.idle) || L({ en: 'Not yet — look for the glowing markers', hi: 'अभी नहीं — चमकते निशान देखें' }); },
+      cue: () => { if (!cur || cur.id !== id) return L(extra.startCue || DEFS[id].verb); const r = optFor(id, rec); if (r && r.o) return (extra.cue ? L(extra.cue) + ' · ' : '') + L(r.o.label); if (r && r.step && r.step.key === 'card') return L({ en: 'Done here — your card is in your passport', hi: 'यहाँ पूरा — आपका कार्ड पासपोर्ट में है' }); return L(extra.idle) || L({ en: 'Not yet — the props with a marker are next', hi: 'अभी नहीं — निशान वाली चीज़ें अगली हैं' }); },
       onClick: () => {
         if (!cur || cur.id !== id) { open_(id); const r = optFor(id, rec); if (r && r.o) pick(id, r.o); return; }
         const r = optFor(id, rec); if (r && r.o) { pick(id, r.o); return; }
