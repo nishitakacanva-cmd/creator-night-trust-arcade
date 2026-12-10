@@ -215,9 +215,9 @@
 
   /* =========================== FOOD · The Blind Bite Club =========================== */
   const DISH = [
-    { id: 'A', notes: { en: 'Crunchy puri, tangy tamarind, mild heat' } },
-    { id: 'B', notes: { en: 'Soft base, sweet yoghurt, medium spice' } },
-    { id: 'C', notes: { en: 'Extra crispy, smoky chutney, real kick' } },
+    { id: 'A', img: 'a', notes: { en: 'Charred paneer cubes on green chutney, pomegranate seeds', hi: 'हरी चटनी पर भुने पनीर के टुकड़े, अनार के दाने' } },
+    { id: 'B', img: 'b', notes: { en: 'Golden roasted cauliflower, pickled onion rings, sesame', hi: 'सुनहरी भुनी गोभी, अचारी प्याज़, तिल' } },
+    { id: 'C', img: 'c', notes: { en: 'Two flatbreads with yoghurt, mushrooms and toasted nuts', hi: 'दो फ़्लैटब्रेड, दही, मशरूम और भुने मेवे' } },
   ];
   const BRANDS = [{ en: 'Chaat Lab' }, { en: 'Street Spoon' }, { en: 'Bombay Bowl Co.' }], PRICES = ['₹180', '₹240', '₹320'];
   function foodContext(st) {
@@ -226,9 +226,9 @@
     return DISH.map((d, i) => ({ brand: BRANDS[order[i]], price: PRICES[(order[i] + h) % 3], sponsored: i === (h >>> 3) % 3 }));
   }
   A.define('food', {
-    kicker: { en: 'Food pavilion · taste first, context second', hi: 'फ़ूड पवेलियन · पहले स्वाद, फिर संदर्भ' },
+    kicker: { en: 'Food pavilion · look first, context second', hi: 'फ़ूड पवेलियन · पहले दिखावट, फिर संदर्भ' },
     title: { en: 'The Blind Bite Club', hi: 'द ब्लाइंड बाइट क्लब' },
-    pitch: { en: 'Three masala chaat cups, plated exactly alike. Taste, pick a favourite, then flip the cards for brand, sponsorship and price, and see whether your pick moves.', hi: 'तीन मसाला चाट कप, एक जैसे सजे हुए। चखें, पसंदीदा चुनें, फिर ब्रांड, स्पॉन्सरशिप और कीमत के कार्ड पलटें और देखें कि आपकी पसंद बदलती है या नहीं।' },
+    pitch: { en: 'Three dishes on identical plates under the same light. Like a food post, you can only see them: lift the cloches, pick the one you would order, then flip the cards for brand, sponsorship and price and see whether your pick changes.', hi: 'तीन मसाला चाट कप, एक जैसे सजे हुए। चखें, पसंदीदा चुनें, फिर ब्रांड, स्पॉन्सरशिप और कीमत के कार्ड पलटें और देखें कि आपकी पसंद बदलती है या नहीं।' },
     verb: { en: 'Take a seat at the tasting bar', hi: 'टेस्टिंग बार पर बैठें' },
     view: { lx: .1, lz: 1.6, look: [0, 1.15, -1.9] }, focus: [0, 1.15, -1.6],
     board: { lx: 2.95, lz: .2, ry: -.95, w: 2.05, h: 1.24, y: 1.62 },
@@ -241,8 +241,7 @@
       [-.8, 0, .8].forEach((x, k) => {
         const plate = new T.Group(); plate.position.set(x, top, -1.5); g.add(plate);
         h.cyl(plate, .17, .15, .02, 0, .01, 0, porcelain, 32);
-        for (let j = 0; j < 3; j++) { const a = j * 2.094, px = Math.cos(a) * .07, pz = Math.sin(a) * .07; h.cyl(plate, .035, .03, .03, px, .035, pz, puri, 14); c.mesh(new T.SphereGeometry(.026, 10, 8), j === 1 ? yog : chut, plate, px, .055, pz); c.mesh(new T.SphereGeometry(.008, 6, 4), herb, plate, px + .01, .075, pz); }
-        for (let j = 0; j < 14; j++) h.box(plate, .02, .004, .004, Math.sin(j * 2.3) * .09, .07, Math.cos(j * 1.7) * .09, sev, .001);
+        { const tex = new T.TextureLoader().load('assets/gemini/food_dish_' + DISH[k].img + '.webp'); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 4; const top = c.mesh(new T.CircleGeometry(.168, 48), new T.MeshStandardMaterial({ map: tex, alphaTest: .5, roughness: .62 }), plate, 0, .0215, 0); top.rotation.x = -Math.PI / 2; top.rotation.z = k * .7; }   // supplied dish artwork, plate rim included
         const cl = new T.Group(); cl.userData.dynamic = true; plate.add(cl); c.mesh(new T.SphereGeometry(.16, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), brass, cl, 0, .015, 0); c.mesh(new T.SphereGeometry(.02, 10, 8), brass, cl, 0, .18, 0); this.cloches.push(cl);
         h.label(plate, DISH[k].id, .14, .1, 0, .02, .22, { k: .7, bg: '#f7efe2', color: '#2a1d14', d: true }).mesh.rotation.x = -.4;
         // Flip cards: “?” on the front, brand / sponsorship / price on the back once revealed.
@@ -264,24 +263,24 @@
     },
     step(st, api) {
       const c = api.c, n = 5, ctx = foodContext(st), pr = i => [i, n], go = i => s => { s.i = i; };
-      if (st.i === 0) return { key: 'taste', progress: pr(0), title: { en: 'Lift each cloche and taste', hi: 'हर ढक्कन उठाएँ और चखें' }, body: { en: 'Same cups, same garnish, same plates. Only the taste is different.', hi: 'एक जैसे कप, एक जैसी सजावट। सिर्फ़ स्वाद अलग है।' },
-        options: DISH.map(d => ({ id: d.id, label: { en: (st.tasted.includes(d.id) ? '✓ Tasted ' : 'Taste ') + d.id }, sub: st.tasted.includes(d.id) ? d.notes : null, selected: st.tasted.includes(d.id), onPick: s => { if (!s.tasted.includes(d.id)) s.tasted.push(d.id); c.Sound?.play?.('select'); } })),
+      if (st.i === 0) return { key: 'taste', progress: pr(0), title: { en: 'Lift each cloche and look closely', hi: 'हर ढक्कन उठाएँ और ध्यान से देखें' }, body: { en: 'Same plates, same light. Like a food post, all you get is how it looks. Nothing here claims how it tastes.', hi: 'एक जैसी प्लेटें, एक जैसी रोशनी। फ़ूड पोस्ट की तरह आपको बस दिखावट मिलती है। स्वाद का कोई दावा नहीं।' },
+        options: DISH.map(d => ({ id: d.id, label: { en: (st.tasted.includes(d.id) ? '✓ Seen dish ' : 'Lift the cloche on dish ') + d.id, hi: (st.tasted.includes(d.id) ? '✓ डिश देखी ' : 'ढक्कन उठाएँ: डिश ') + d.id }, sub: st.tasted.includes(d.id) ? d.notes : null, selected: st.tasted.includes(d.id), onPick: s => { if (!s.tasted.includes(d.id)) s.tasted.push(d.id); c.Sound?.play?.('select'); } })),
         next: { label: { en: 'Record my favourite', hi: 'पसंदीदा लिखें' }, enabled: st.tasted.length === 3, onPick: go(1) } };
-      if (st.i === 1) return { key: 'prefer', progress: pr(1), title: { en: 'Which bite did you like most?', hi: 'कौन-सा सबसे अच्छा लगा?' }, body: { en: 'Record it before you see any context. There is no right answer.', hi: 'कोई भी जानकारी देखने से पहले लिखें। कोई सही जवाब नहीं है।' }, back: { onPick: go(0) },
-        options: DISH.map(d => ({ label: { en: 'Cup ' + d.id }, sub: d.notes, selected: st.pick === d.id, onPick: s => { s.pick = d.id; s.i = 2; } })) };
+      if (st.i === 1) return { key: 'prefer', progress: pr(1), title: { en: 'Which dish would you order?', hi: 'कौन-सा सबसे अच्छा लगा?' }, body: { en: 'Record it before you see any context. There is no right answer.', hi: 'कोई भी जानकारी देखने से पहले लिखें। कोई सही जवाब नहीं है।' }, back: { onPick: go(0) },
+        options: DISH.map(d => ({ label: { en: 'Dish ' + d.id }, sub: d.notes, selected: st.pick === d.id, onPick: s => { s.pick = d.id; s.i = 2; } })) };
       if (st.i === 2) { const all = st.revealed.length === 3;
-        return { key: 'reveal', progress: pr(2), title: { en: 'Flip the cards', hi: 'कार्ड पलटें' }, body: { en: 'You picked cup ' + st.pick + '. Now reveal what sits behind each cup.', hi: 'आपने कप ' + st.pick + ' चुना। अब देखें हर कप के पीछे क्या है।' }, multi: true,
+        return { key: 'reveal', progress: pr(2), title: { en: 'Flip the cards', hi: 'कार्ड पलटें' }, body: { en: 'You picked dish ' + st.pick + '. Now reveal what sits behind each dish.', hi: 'आपने डिश ' + st.pick + ' चुनी। अब देखें हर डिश के पीछे क्या है।' }, multi: true,
           options: [['brand', 'Reveal the brands'], ['sponsor', 'Reveal the sponsorship'], ['price', 'Reveal the prices']].map(([k, l]) => ({ label: { en: l }, selected: st.revealed.includes(k), onPick: s => { if (!s.revealed.includes(k)) s.revealed.push(k); c.Sound?.play?.('whoosh'); } })),
           visual: (x, X, Y, W, Hh) => drawContext(c, x, X, Y, W, Hh, st, ctx), visAlt: 'Brand, sponsorship and price behind cups A, B and C',
           next: { label: { en: 'Decide again', hi: 'फिर से तय करें' }, enabled: all, onPick: go(3) } }; }
       if (st.i === 3) { const sp = ctx.findIndex(x => x.sponsored), spId = DISH[sp].id;
         return { key: 'revise', progress: pr(3), title: { en: 'Knowing this, does your pick change?', hi: 'यह जानकर, क्या आपकी पसंद बदलती है?' }, body: { en: 'Cup ' + spId + ' is a paid partner of this creator. Staying, switching and “not sure” are all honest answers.', hi: 'कप ' + spId + ' इस क्रिएटर का पेड पार्टनर है। वही रखना, बदलना या “पक्का नहीं” — तीनों ईमानदार जवाब हैं।' },
           visual: (x, X, Y, W, Hh) => drawContext(c, x, X, Y, W, Hh, st, ctx),
-          options: [...DISH.map(d => ({ label: { en: d.id === st.pick ? 'Stay with cup ' + d.id : 'Switch to cup ' + d.id }, selected: st.final === d.id, onPick: s => { s.final = d.id; s.i = 4; finishFood(c, s, ctx); } })), { label: { en: 'I need to try it again before I say' }, selected: st.final === 'unsure', onPick: s => { s.final = 'unsure'; s.i = 4; finishFood(c, s, ctx); } }] }; }
+          options: [...DISH.map(d => ({ label: { en: d.id === st.pick ? 'Stay with dish ' + d.id : 'Switch to dish ' + d.id }, selected: st.final === d.id, onPick: s => { s.final = d.id; s.i = 4; finishFood(c, s, ctx); } })), { label: { en: 'I need to try it again before I say' }, selected: st.final === 'unsure', onPick: s => { s.final = 'unsure'; s.i = 4; finishFood(c, s, ctx); } }] }; }
       const card = A.defs.food._card;
       return { key: 'card', progress: [n, n], title: { en: 'Your receipt and tasting token', hi: 'आपकी रसीद और टेस्टिंग टोकन' }, body: { en: st.final === 'unsure' ? 'Unsure is a fair review: say you need another taste.' : st.final === st.pick ? 'Your taste stayed the same after the reveal. If you post, disclose the paid partner anyway.' : 'Context moved your pick. Brand, price and sponsorship framing work on everyone, so name them in your review.' },
         visual: card ? (x, X, Y, W, Hh) => { const k2 = Math.min(W / card.width, Hh / card.height); x.drawImage(card, X + (W - card.width * k2) / 2, Y, card.width * k2, card.height * k2); } : null, visH: 640,
-        options: [{ label: { en: 'Run a new blind tasting', hi: 'नई ब्लाइंड टेस्टिंग' }, onPick: s => { Object.assign(s, { i: 0, seed: Math.random().toString(36).slice(2, 8), tasted: [], pick: null, revealed: [], final: null }); } }],
+        options: [{ label: { en: 'Run it again', hi: 'फिर से करें' }, onPick: s => { Object.assign(s, { i: 0, seed: Math.random().toString(36).slice(2, 8), tasted: [], pick: null, revealed: [], final: null }); } }],
         extra: card ? [saveCardBtn(c, card, 'creator-night-tasting-receipt.png')] : null };
     },
   });
@@ -298,10 +297,10 @@
   function finishFood(c, st, ctx) {
     const tone = st.final === 'unsure' ? 'unsure' : st.final === st.pick ? 'pos' : 'neg', sp = ctx.findIndex(x => x.sponsored);
     const card = makeCard(c, { kicker: 'Food · Blind Bite receipt', title: 'Before → after: ' + st.pick + ' → ' + (st.final === 'unsure' ? '?' : st.final), tone,
-      rows: [['Tasted blind', 'Cups A, B and C, plated alike'], ['Before context', 'Cup ' + st.pick + ' — ' + DISH.find(d => d.id === st.pick).notes.en], ['Context revealed', ctx.map((cc, k) => DISH[k].id + ': ' + cc.brand.en + ', ' + cc.price + (cc.sponsored ? ', paid partner' : '')).join(' · ')], ['After context', st.final === 'unsure' ? 'Need to try it again' : 'Cup ' + st.final + (st.final === st.pick ? ' (stayed the same)' : ' (changed)')], ['Tasting token', 'Virtual token · redeem at the exit lounge']],
-      verdict: { pos: 'Stayed the same', neg: 'Changed after the reveal', unsure: 'Need to try it again' }[tone], verdictSub: 'Paid partner: cup ' + DISH[sp].id + ' · all brands fictional' });
+      rows: [['Judged by look', 'Dishes A, B and C, plated alike'], ['Before context', 'Dish ' + st.pick + ' — ' + DISH.find(d => d.id === st.pick).notes.en], ['Context revealed', ctx.map((cc, k) => DISH[k].id + ': ' + cc.brand.en + ', ' + cc.price + (cc.sponsored ? ', paid partner' : '')).join(' · ')], ['After context', st.final === 'unsure' ? 'Need to try it in person' : 'Dish ' + st.final + (st.final === st.pick ? ' (stayed the same)' : ' (changed)')], ['Tasting token', 'Virtual token · redeem at the exit lounge']],
+      verdict: { pos: 'Stayed the same', neg: 'Changed after the reveal', unsure: 'Need to try it in person' }[tone], verdictSub: 'Paid partner: dish ' + DISH[sp].id + ' · all brands fictional' });
     A.defs.food._card = card;
-    A.complete('food', { title: 'Blind Bite receipt', summary: 'Blind Bite Club: picked ' + st.pick + ' blind, ' + (st.final === 'unsure' ? 'wanted another taste' : st.final === st.pick ? 'stayed with it' : 'switched to ' + st.final) + ' after brand, sponsorship and price were revealed.', verdict: tone, revised: st.final !== st.pick, lines: [st.pick, st.final] });
+    A.complete('food', { title: 'Blind Bite receipt', summary: 'Blind Bite Club: picked ' + st.pick + ' by look, ' + (st.final === 'unsure' ? 'wanted another taste' : st.final === st.pick ? 'stayed with it' : 'switched to ' + st.final) + ' after brand, sponsorship and price were revealed.', verdict: tone, revised: st.final !== st.pick, lines: [st.pick, st.final] });
   }
 
   /* =========================== BEAUTY · Glow Booth / Reality Booth =========================== */

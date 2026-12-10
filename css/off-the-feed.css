@@ -84,3 +84,8 @@ body:has(#clawStrip:not(.hidden)) #cue{display:none}
 @media (min-width:700px){#mazeGuide{top:96px;bottom:auto;right:16px;width:min(360px,calc(100vw - 32px));padding:16px 18px;max-height:calc(100vh - 240px);overflow:auto}#mazeGuide h3{font-size:16px;margin:8px 0}}
 #mazeGuide .btn.pri{text-align:center}
 #mazeGuide .btn.ghost{background:transparent;border:1px solid rgba(250,247,244,.35);text-align:center}
+/* v5 held drink: compact support chips (the cup itself is in the 3D world) */
+.drink-chips{position:fixed;right:16px;bottom:calc(86px + env(safe-area-inset-bottom));z-index:40;display:flex;gap:6px;align-items:center;padding:6px 8px;border-radius:14px;background:rgba(24,18,30,.88);color:#faf7f4;font:600 12px Poppins,system-ui,sans-serif}
+.drink-chips .btn{min-height:40px;padding:6px 12px;font-size:13px}
+.drink-chips.hidden{display:none}
+@media (max-width:520px){.drink-chips{left:50%;right:auto;transform:translateX(-50%);bottom:calc(150px + env(safe-area-inset-bottom))}#drinkName{display:none}}

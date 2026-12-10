@@ -122,6 +122,104 @@
     $('trustNoteForm').onsubmit=e=>{e.preventDefault();const t=$('trustNoteText').value.trim();if(!t)return;notes=[...notes,t].slice(-12);try{localStorage.setItem(key,JSON.stringify(notes));$('trustNoteStatus').textContent='Pinned to the wall. Saved in this browser.'}catch{$('trustNoteStatus').textContent='Pinned for this visit. Browser storage is unavailable.'} $('trustNoteText').value='';renderNotes()};
     $('clearTrustNotes').onclick=()=>{notes=[];try{localStorage.removeItem(key)}catch{}renderNotes();$('trustNoteStatus').textContent='Your notes were cleared.'};renderNotes();
   }
+  /* ---------- Caffeine Corner drink lifecycle (v5) ----------
+     One authoritative cup: none → ordered → prepared (on the counter) → held → placed → held … → empty → returned.
+     Pick it up, sip, put it down on the counter or a cafe table (a ring previews the spot), pick it up again, return it
+     to the cup bin. Quest: squeeze to grab, release over a table or counter to set it down. */
+  const Drink = {
+    state: 'none', item: null, sweet: '', sips: 0, MAX: 5, g: null, fp: null, liquid: null, t: 0, sipT: 0, preview: null, prevOk: null, ctrl: null,
+    build() {
+      const { THREE, MAT } = ctx; const cx = 26, cz = 26.5, sx = 28.6, sz = 23.9;
+      const cupGeo = new THREE.CylinderGeometry(.046, .035, .135, 24), lidGeo = new THREE.CylinderGeometry(.049, .047, .016, 24), sleeveGeo = new THREE.CylinderGeometry(.0445, .039, .05, 24, 1, true);
+      const make = (name) => { const g = new THREE.Group(); g.name = name; ctx.mesh(cupGeo, ctx.std('#f6f1ea', { roughness: .55 }), g, 0, .0675, 0); ctx.mesh(sleeveGeo, ctx.std('#b9895a', { roughness: .85, side: THREE.DoubleSide }), g, 0, .06, 0); const lid = ctx.mesh(lidGeo, ctx.std('#2b2430', { roughness: .4 }), g, 0, .143, 0); const straw = ctx.mesh(ctx.cylGeo(.004, .004, .1, 8), ctx.std('#E1306C', { roughness: .5 }), g, .012, .19, 0); return { g, lid, straw }; };
+      const w = make('drink_cup'); this.g = w.g; this.lid = w.lid; this.straw = w.straw; this.g.visible = false; this.g.userData.noCull = true; ctx.WORLD.add(this.g);
+      const f = make('drink_cup_fp'); this.fp = f.g; this.fpLid = f.lid; this.fpStraw = f.straw; this.fp.visible = false; f.g.traverse(o => { if (o.isMesh) o.raycast = () => {}; }); ctx.camera.add(this.fp);
+      const hit = ctx.mesh(new THREE.CylinderGeometry(.075, .075, .2, 12), MAT.hidden, this.g, 0, .1, 0); hit.name = 'drink_hit';
+      ctx.setInteractable(hit, { cue: () => this.state === 'prepared' ? 'Pick up your ' + this.item.name.toLowerCase() : 'Pick up your drink', onClick: () => this.take(), enabled: () => this.state === 'prepared' || this.state === 'placed', reach: 2.8,
+        drag: { start: ev => { if (!(this.state === 'prepared' || this.state === 'placed')) return false; this.take(ev.src === 'xr' ? ev.ctrl : null); return true; }, end: ev => { if (ev.src === 'xr' && this.state === 'held') this.releaseXR(); } } });
+      this.SURF = [
+        { kind: 'box', x0: sx - 1.8, x1: sx + 1.8, z0: sz - .3, z1: sz + .42, y: 1.17, name: 'the counter' },
+        { kind: 'disc', x: cx - 3.2, z: cz + .15, r: .34, y: .885, name: 'the table' },
+        { kind: 'disc', x: cx + 1.6, z: cz + 1.0, r: .34, y: .885, name: 'the table' },
+      ];
+      this.pickup = new THREE.Vector3(sx - .35, 1.17, sz + .26);
+      const ring = new THREE.Mesh(new THREE.RingGeometry(.055, .075, 32), new THREE.MeshBasicMaterial({ color: '#7af0a8', transparent: true, opacity: .9, depthWrite: false, toneMapped: false })); ring.rotation.x = -Math.PI / 2; ring.visible = false; ring.raycast = () => {}; ring.userData.noCull = true; ctx.WORLD.add(ring); this.preview = ring;
+      // Cup return bin at the end of the counter.
+      const bin = new THREE.Group(); bin.position.set(30.75, .14, 25.05); ctx.WORLD.add(bin); bin.name = 'cup_return';
+      ctx.mesh(new THREE.CylinderGeometry(.22, .19, .78, 20), ctx.std('#2c2533', { roughness: .5 }), bin, 0, .39, 0); ctx.mesh(new THREE.CylinderGeometry(.23, .23, .04, 20), ctx.std('#9bbf6a', { roughness: .4 }), bin, 0, .8, 0);
+      const binHit = ctx.mesh(new THREE.CylinderGeometry(.26, .26, .9, 12), MAT.hidden, bin, 0, .45, 0); binHit.name = 'cup_return_hit';
+      ctx.setInteractable(binHit, { cue: () => this.state === 'held' ? 'Return the cup here' : 'Cup returns', onClick: () => { if (this.state === 'held') this.returnCup(); else ctx.toast('Cup returns — bring your empty (or unwanted) cup here.'); }, reach: 2.6 });
+      ctx.colCircle(30.75, 25.05, .25, 'cupBin');
+      this.chips();
+      try { const sv = JSON.parse(sessionStorage.getItem('otf_drink_v5') || 'null'); if (sv && sv.item && sv.state !== 'none') { this.item = sv.item; this.sweet = sv.sweet || ''; this.sips = sv.sips || 0; this.state = 'prepared'; this.placeAt(this.pickup); } } catch (e) { /* ignore */ }
+    },
+    save() { try { sessionStorage.setItem('otf_drink_v5', JSON.stringify({ state: this.state, item: this.item, sweet: this.sweet, sips: this.sips })); } catch (e) { /* ignore */ } },
+    colour() { return this.item ? ({ matcha: '#7fa04a', coffee: '#3b281f', chai: '#a8703f' })[this.item.kind] : '#2b2430'; },
+    order(item, sweet) {
+      if (this.state !== 'none') { ctx.toast('You already have a drink. Return the cup first.'); return false; }
+      this.item = item; this.sweet = sweet; this.sips = 0; this.state = 'ordered'; this.t = 2.4; this.save();
+      const b = ctx.PEOPLE_BY && (ctx.PEOPLE_BY.barista || ctx.PEOPLE_BY.chaiwala); if (b && b.once) b.once('talk');
+      ctx.toast('Order in: ' + item.name.toLowerCase() + ' · ' + sweet.toLowerCase() + '. The barista is making it.'); return true;
+    },
+    placeAt(p) { this.g.visible = true; this.g.position.set(p.x, p.y, p.z); this.g.rotation.set(0, Math.random() * 6, 0); this.lid.material.color.set(this.colour()); this.straw.visible = this.item?.kind !== 'chai'; },
+    take(ctrl) {
+      if (!(this.state === 'prepared' || this.state === 'placed')) return;
+      ctx.Held?.take({ id: 'drink', kind: 'drink', release: reason => this.onRelease(reason) });
+      this.state = 'held'; this.ctrl = ctrl || null; this.g.visible = false; this.fpLid.material.color.set(this.colour()); this.fpStraw.visible = this.item.kind !== 'chai';
+      if (ctx.Self?.p) handProp(ctx.Self.p, this.item.kind);
+      ctx.Sound.play('select'); this.save(); this.syncChips();
+    },
+    surfaceAt(x, z) { for (const s of this.SURF) { if (s.kind === 'box' ? (x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1) : Math.hypot(x - s.x, z - s.z) < s.r) return s; } return null; },
+    rayToSurface(o, d) {
+      let best = null; for (const s of this.SURF) { if (Math.abs(d.y) < 1e-4) continue; const t = (s.y - o.y) / d.y; if (t <= 0 || t > 3.2) continue; const x = o.x + d.x * t, z = o.z + d.z * t; if (this.surfaceAt(x, z) === s && (!best || t < best.t)) best = { t, s, p: new ctx.THREE.Vector3(x, s.y, z) }; } return best;
+    },
+    putDown(p, s) { ctx.Held?.clear('drink'); this.state = 'placed'; this.placeAt(p); this.hideHand(); ctx.Sound.play('thud'); ctx.toast('Set down on ' + s.name + '. Tap it to pick it up again.'); this.save(); this.syncChips(); },
+    putDownNearest() {
+      const pp = ctx.player; let best = null; for (const s of this.SURF) { const c = s.kind === 'box' ? { x: Math.max(s.x0 + .08, Math.min(s.x1 - .08, pp.x)), z: Math.max(s.z0 + .08, Math.min(s.z1 - .08, pp.z)) } : { x: s.x, z: s.z }; const d = Math.hypot(c.x - pp.x, c.z - pp.z); if (d < 2.4 && (!best || d < best.d)) best = { d, s, p: new ctx.THREE.Vector3(c.x, s.y, c.z) }; }
+      if (!best) { ctx.toast('Find the counter or a cafe table to put your drink down.'); return false; } this.putDown(best.p, best.s); return true;
+    },
+    sip() { if (this.state !== 'held' || this.sipT > 0) return; this.sipT = .9; this.sips++; ctx.Sound.play('select'); if (this.sips >= this.MAX) { this.state = 'held'; ctx.toast('Empty. Return the cup at the bin by the counter.'); } this.save(); this.syncChips(); },
+    returnCup() { ctx.Held?.clear('drink'); this.state = 'none'; this.item = null; this.g.visible = false; this.hideHand(); ctx.Sound.play('stamp'); ctx.toast('Cup returned. Thank you.'); this.save(); this.syncChips(); },
+    hideHand() { this.fp.visible = false; if (ctx.Self?.p?.model) ctx.Self.p.model.traverse(o => { if (o.name === 'held_content_prop') o.visible = false; }); },
+    onRelease(reason) { if (this.state !== 'held') return; this.state = 'prepared'; this.placeAt(this.pickup); this.hideHand(); if (reason !== 'swap') ctx.toast('Your drink is waiting on the Caffeine Corner counter.'); this.save(); this.syncChips(); },
+    releaseXR() {
+      const p = this.g.position, s = this.surfaceAt(p.x, p.z);
+      if (s && p.y - s.y < .4 && p.y - s.y > -.1) { this.putDown(new ctx.THREE.Vector3(p.x, s.y, p.z), s); return; }
+      ctx.Held?.clear('drink'); this.state = 'prepared'; this.placeAt(this.pickup); ctx.toast('Hold it over the counter or a table to set it down. It went back to the counter.'); this.save(); this.syncChips();
+    },
+    consumeActivate(res, source) {
+      // While holding: a click on a valid surface sets the cup down there; on the cup bin returns it. Otherwise the click passes on.
+      if (this.state !== 'held' || source === 'xr') return false;
+      const n = res && res.mesh && res.mesh.name; if (n === 'cup_return_hit') { this.returnCup(); return true; }
+      const r = ctx.lastRay ? ctx.lastRay() : null; if (!r) return false; const hit = this.rayToSurface(r.o, r.d); if (!hit) return false;
+      this.putDown(hit.p, hit.s); return true;
+    },
+    chips() {
+      const el = document.createElement('div'); el.id = 'drinkChips'; el.className = 'drink-chips hidden'; el.setAttribute('role', 'group'); el.setAttribute('aria-label', 'Your drink');
+      el.innerHTML = '<span id="drinkName"></span><button type="button" data-a="sip" class="btn">Sip</button><button type="button" data-a="down" class="btn">Put down</button><button type="button" data-a="ret" class="btn">Return cup</button>';
+      document.body.append(el); el.querySelector('[data-a=sip]').onclick = () => this.sip(); el.querySelector('[data-a=down]').onclick = () => this.putDownNearest(); el.querySelector('[data-a=ret]').onclick = () => { const d = Math.hypot(ctx.player.x - 30.75, ctx.player.z - 25.05); if (d < 3) this.returnCup(); else ctx.toast('The cup bin is at the end of the Caffeine Corner counter.'); };
+    },
+    syncChips() {
+      const el = $('drinkChips'); if (!el) return; const on = this.state === 'held' && !ctx.XRS?.active && !ctx.S.ui.modal; el.classList.toggle('hidden', !on); if (!on) return;
+      $('drinkName').textContent = this.item.name + (this.sips >= this.MAX ? ' · empty' : ' · ' + (this.MAX - this.sips) + ' sips left');
+      el.querySelector('[data-a=sip]').disabled = this.sips >= this.MAX;
+    },
+    update(dt) {
+      if (this.state === 'ordered') { this.t -= dt; if (this.t <= 0) { this.state = 'prepared'; this.placeAt(this.pickup); ctx.Sound.play('ding'); ctx.toast('Your ' + this.item.name.toLowerCase() + ' is ready on the counter.', 'ok'); this.save(); } }
+      if (this.state !== 'held') { this.preview.visible = false; this.fp.visible = false; return; }
+      const xr = !!ctx.XRS?.active, firstPerson = !xr && (!ctx.activeCam || ctx.activeCam() === ctx.camera);
+      this.sipT = Math.max(0, this.sipT - dt); const k = this.sipT > 0 ? Math.sin((1 - this.sipT / .9) * Math.PI) : 0;
+      this.fp.visible = firstPerson && !ctx.S.ui.modal; this.fp.position.set(.21 - .17 * k, -.21 + .12 * k, -.44 + .22 * k); this.fp.rotation.set(.35 * k, 0, -.15 * k);
+      if (xr) { const c = this.ctrl || (ctx.XRS.ctrls || []).find(q => q.userData.hand === 'right') || (ctx.XRS.ctrls || [])[0]; if (c) { this.g.visible = true; c.getWorldPosition(this.g.position); this.g.position.y -= .06; this.g.rotation.set(0, 0, 0); } }
+      else this.g.visible = false;
+      // Placement preview where the pointer meets a surface (2D); nothing in XR (hover the cup over a table instead).
+      let ok = null; if (!xr && ctx.aimRay) { const r = ctx.aimRay(); if (r) ok = this.rayToSurface(r.o, r.d); }
+      if (ok) { this.preview.visible = true; this.preview.position.set(ok.p.x, ok.p.y + .004, ok.p.z); } else this.preview.visible = false;
+      if (xr) { const p = this.g.position, s = this.surfaceAt(p.x, p.z); if (s && p.y - s.y < .4 && p.y - s.y > -.1) { this.preview.visible = true; this.preview.position.set(p.x, s.y + .004, p.z); } }
+      if ((this._chipT = (this._chipT || 0) - dt) <= 0) { this._chipT = .3; this.syncChips(); }
+    },
+  };
+
   function buildDrinks(){const {THREE,REFS,MAT,mesh,std}=ctx;const g=REFS.chai;
     const shape=[new THREE.Vector2(.0,0),new THREE.Vector2(.075,0),new THREE.Vector2(.08,.02),new THREE.Vector2(.09,.22),new THREE.Vector2(.084,.23),new THREE.Vector2(.075,.02)];
     const cup=new THREE.LatheGeometry(shape,16);for(let i=0;i<3;i++){const x=2.4+i*.38;mesh(cup,MAT.glass,g,x,1.18,-2.4);mesh(new THREE.CylinderGeometry(.074,.063,.17,16),std(['#8d9d53','#573c2d','#b57b40'][i],{roughness:.45}),g,x,1.27,-2.4)}
@@ -132,20 +230,18 @@
     let selected=0,balance=500;
     try{balance=Number(sessionStorage.getItem('creator-night-wallet')??500)}catch{}
     const menuItems=[{name:'Iced matcha',price:160,kind:'matcha'},{name:'Cold brew',price:120,kind:'coffee'},{name:'Adrak chai',price:30,kind:'chai'}];
-    const update=()=>{$('drinkWallet').textContent='Demo balance · ₹'+balance;$('payDrink').textContent='Pay ₹'+menuItems[selected].price+' · demo';$('payDrink').disabled=balance<menuItems[selected].price};
+    const update=()=>{$('drinkWallet').textContent='Demo balance · ₹'+balance;$('payDrink').textContent='Pay ₹'+menuItems[selected].price+' · demo';$('payDrink').disabled=balance<menuItems[selected].price||Drink.state!=='none'};
     menuItems.forEach((item,i)=>{const b=document.createElement('button');b.className='btn';b.textContent=item.name+' · ₹'+item.price;b.setAttribute('aria-pressed',String(!i));b.onclick=()=>{selected=i;$('drinkChoices').querySelectorAll('button').forEach((button,j)=>button.setAttribute('aria-pressed',String(j===i)));$('drinkStatus').textContent='';update()};$('drinkChoices').append(b)});
     $('payDrink').onclick=()=>{
-      const item=menuItems[selected];if(balance<item.price)return;balance-=item.price;
-      handProp(ctx.Self.p,item.kind);
-      if(handDrink)handDrink.remove();
-      handDrink=new THREE.Group();handDrink.name='first_person_drink';ctx.camera.add(handDrink);
-      ctx.mesh(new THREE.CylinderGeometry(.048,.035,.14,20),item.kind==='chai'?ctx.std('#b57752',{roughness:.8}):MAT.cream,handDrink,.20,-.16,-.43);
-      ctx.mesh(new THREE.CylinderGeometry(.043,.043,.007,20),ctx.std(item.kind==='matcha'?'#8c9d5b':item.kind==='coffee'?'#482f25':'#a8703f'),handDrink,.20,-.087,-.43);
-      try{sessionStorage.setItem('creator-night-wallet',String(balance))}catch{}
-      $('drinkStatus').textContent=item.name+' · '+$('drinkSweet').value+'. Paid ₹'+item.price+' demo credit. Your cup is in hand. Switch to third person to see your full look.';ctx.Sound.play('stamp');update();
+      const item=menuItems[selected];if(balance<item.price)return;if(Drink.state!=='none'){$('drinkStatus').textContent='You already have a drink. Return the cup at the bin by the counter first.';return;}
+      balance-=item.price;try{sessionStorage.setItem('creator-night-wallet',String(balance))}catch{}
+      Drink.order(item,$('drinkSweet').value);ctx.Sound.play('stamp');update();
+      $('drinkStatus').textContent=item.name+' · '+$('drinkSweet').value+'. Paid ₹'+item.price+' demo credit. The barista is making it; it will be on the counter in a moment.';
+      setTimeout(()=>{if(ctx.S.ui.modal==='dlgCaffeine')ctx.closeModal('dlgCaffeine')},1600);
     };
     update();
-    const openDrink=()=>{lastFocus=document.activeElement;ctx.openModal('dlgCaffeine');$('dlgCaffeine').querySelector('button').focus()};
+    const openDrink=()=>{lastFocus=document.activeElement;update();ctx.openModal('dlgCaffeine');$('dlgCaffeine').querySelector('button').focus()};
+    Drink.build();
     const menu=g.children.find(x=>x.name==='social_Caffeine Corner');if(menu)ctx.setInteractable(menu,{cue:()=> 'Pick your caffeine',onClick:openDrink,reach:5});
   }
   function nearestBrand(x,z) {
@@ -535,7 +631,7 @@
     let visible=null;const observer=new MutationObserver(()=>{const next=document.querySelector('.modal:not(.hidden)');if(next===visible)return;visible=next;if(next){lastFocus=document.activeElement;next.setAttribute('role','dialog');next.setAttribute('aria-modal','true');if(!next.getAttribute('aria-labelledby')){const h=next.querySelector('h2');if(h){h.id||=next.id+'Title';next.setAttribute('aria-labelledby',h.id)}}next.querySelectorAll('button.x').forEach(b=>b.setAttribute('aria-label','Close'));next.querySelector('button,textarea,input')?.focus()}else lastFocus?.focus?.()});observer.observe(document.body,{subtree:true,attributes:true,attributeFilter:['class']});
     document.addEventListener('keydown',e=>{const modal=document.querySelector('.modal:not(.hidden)');if(!modal)return;if(e.key==='Tab'){const items=[...modal.querySelectorAll('button:not(:disabled),input,textarea,select,[tabindex="0"]')].filter(x=>x.offsetParent!==null);if(!items.length)return;const first=items[0],last=items.at(-1);if(e.shiftKey&&document.activeElement===first){last.focus();e.preventDefault()}else if(!e.shiftKey&&document.activeElement===last){first.focus();e.preventDefault()}}});
   }
-  window.TrustSocial={install,updateHeldProps,countdown,photoFinished,animatePrint,brands,revealBag};
+  window.TrustSocial={install,updateHeldProps,handProp:(p,k)=>handProp(p,k),countdown,photoFinished,animatePrint,brands,revealBag,tick:dt=>Drink.update(dt),consumeActivate:(r,src)=>Drink.consumeActivate(r,src),drink:()=>({state:Drink.state,sips:Drink.sips,item:Drink.item&&Drink.item.name,at:Drink.g&&Drink.g.visible?[+Drink.g.position.x.toFixed(2),+Drink.g.position.y.toFixed(2),+Drink.g.position.z.toFixed(2)]:null}),_drink:Drink};
 })();
 
 

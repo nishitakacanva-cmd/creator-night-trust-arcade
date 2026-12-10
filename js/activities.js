@@ -134,6 +134,59 @@
     const m = c.PEOPLE_BY['mentor_' + id]; if (m && m.ok) { m.once('cheer'); }
     if (first) c.toast(L({ en: 'Takeaway card saved to your passport.', hi: 'टेकअवे कार्ड आपके पासपोर्ट में सेव हुआ।' }), 'ok');
   }
+  /* ---------- physical-first: props in the room operate the same step options ----------
+     bind(mesh, { stepKey: optionId | index | 'next' | fn(step, st) → option }, extra). The prop glows when the current step
+     wants it; clicking, tapping or triggering it performs exactly the option the panel would. Decisions stay on the panel. */
+  const PROPS = [];
+  function optFor(id, rec) {
+    const def = DEFS[id]; if (!def || !def._built) return null; let step; try { step = def.step(state(id), api(id)); } catch (e) { return null; }
+    const m = rec.map[step.key] ?? (rec.map['*'] || null); if (m == null) return { step, o: null };
+    let o = null;
+    if (m === 'next') o = step.next && step.next.enabled !== false ? step.next : null;
+    else if (typeof m === 'number') o = (step.options || [])[m];
+    else if (typeof m === 'function') o = m(step, state(id));
+    else o = (step.options || []).find(x => x.id === m);
+    return { step, o: o && !o.disabled ? o : null };
+  }
+  let markGeo = null, markMat = null;
+  function bindProp(id, root, map, extra = {}) {
+    // root: the prop (mesh or group). The hit target is root itself when it is a mesh, else an invisible box around it.
+    if (!root) return null; const T = c.THREE; root.userData.dynamic = true; root.updateWorldMatrix(true, true);
+    const pname = 'prop_' + id + '_' + (extra.name || PROPS.filter(r => r.id === id).length); if (!root.name) root.name = pname;
+    const inv = root.matrixWorld.clone().invert(), box = new T.Box3();
+    root.traverse(o => { if (o.isMesh && o.geometry && o.visible !== false) { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); const b = o.geometry.boundingBox.clone().applyMatrix4(new T.Matrix4().multiplyMatrices(inv, o.matrixWorld)); box.union(b); } });
+    if (box.isEmpty()) box.set(new T.Vector3(-.1, 0, -.1), new T.Vector3(.1, .2, .1));
+    let hit = extra.hit || root;
+    if (hit.isMesh) hit.raycast = T.Mesh.prototype.raycast;   // display-only canvases become pickable when bound
+    if (!hit.isMesh) { const sz = box.getSize(new T.Vector3()), ctr = box.getCenter(new T.Vector3()); hit = c.mesh(c.boxGeo(Math.max(.12, sz.x + .06), Math.max(.12, sz.y + .06), Math.max(.12, sz.z + .06)), c.MAT.hidden, root, ctr.x, ctr.y, ctr.z); hit.name = 'hit_' + pname; }
+    // A bobbing marker above the prop says "this is what the step wants" without touching the prop's own materials.
+    if (!markGeo) { markGeo = new T.ConeGeometry(.045, .1, 12); markMat = new T.MeshBasicMaterial({ color: '#ffc061', toneMapped: false }); }
+    const mark = new T.Mesh(markGeo, markMat); mark.rotation.x = Math.PI; mark.visible = false; mark.raycast = () => {}; mark.userData.dynamic = true; mark.userData.noCull = true;
+    const top = box.max.y + .16; mark.position.set((box.min.x + box.max.x) / 2, top, (box.min.z + box.max.z) / 2); root.add(mark);
+    const rec = { id, mesh: root, hit, map, extra, mark, y0: top, name: hit.name }; PROPS.push(rec);
+    c.setInteractable(hit, {
+      reach: extra.reach || 3.6, outline: extra.outline !== false,
+      cue: () => { if (!cur || cur.id !== id) return L(extra.startCue || DEFS[id].verb); const r = optFor(id, rec); if (r && r.o) return (extra.cue ? L(extra.cue) + ' · ' : '') + L(r.o.label); return L(extra.idle) || L({ en: 'Not yet — look for the glowing markers', hi: 'अभी नहीं — चमकते निशान देखें' }); },
+      onClick: () => {
+        if (!cur || cur.id !== id) { open_(id); const r = optFor(id, rec); if (r && r.o) pick(id, r.o); return; }
+        const r = optFor(id, rec); if (r && r.o) { pick(id, r.o); return; }
+        c.toast && c.toast(L({ en: 'Not this one yet — the props with a marker are what this step needs.', hi: 'अभी यह नहीं — जिन चीज़ों पर निशान है, वही इस कदम के लिए हैं।' }));
+      },
+    });
+    return rec;
+  }
+  let propT = 0;
+  function updateProps(dt) {
+    propT += dt; const bob = Math.sin(propT * 3.4) * .03, evalNow = (propT - (updateProps.last || 0)) > .12;
+    if (evalNow) updateProps.last = propT;   // step() is re-evaluated ~8 times a second, not per frame
+    for (const rec of PROPS) {
+      if (!evalNow) { if (rec._live) rec.mark.position.y = rec.y0 + bob; continue; }
+      let live = false;
+      if (cur && cur.id === rec.id) { const r = optFor(rec.id, rec); live = !!(r && r.o); }
+      else if (!cur && rec.extra.first) { const P = c.REFS.pav[rec.id]; live = !!P && !c.S.stamps[rec.id] && Math.hypot(c.player.x - P.def.cx, c.player.z - P.def.z) < 10; }
+      rec.mark.visible = live; if (live) rec.mark.position.y = rec.y0 + bob; rec._live = live;
+    }
+  }
   function open_(id) {
     if (!DEFS[id]) return false;
     if (cur && cur.id !== id) close(true);
@@ -159,6 +212,7 @@
     window.TrustLabs?.updateZoneTrigger(c.S.zone); if (!silent) c.Sound?.play?.('close');
   }
   function update(dt) {
+    updateProps(dt);
     if (!c) return; updateTask(dt);
     if (tween && !isXR()) {
       tween.t = Math.min(1, tween.t + dt / .75); const k = tween.t * tween.t * (3 - 2 * tween.t), a = tween.from, b = tween.to;
@@ -190,7 +244,8 @@
         // Lights move to an always-visible twin group with the same transform: culling the props must not change the
         // scene's light count (every change recompiles every visible material).
         if (def.g && def.g.parent) { const ls = def.g.children.filter(ch => ch.isLight); if (ls.length) { const gl = new c.THREE.Group(); gl.name = id + '_activity_lights'; gl.position.copy(def.g.position); gl.quaternion.copy(def.g.quaternion); gl.scale.copy(def.g.scale); def.g.parent.add(gl); ls.forEach(l => gl.add(l)); } }
-        def._board = makeBoard(id, def.board); def._built = true; def.sync && def.sync(state(id), api(id)); if (c.bakeStatic) { if (def.g) c.bakeStatic(def.g, id + '_activity_baked'); c.bakeStatic(def._board.g, id + '_board_baked'); } }
+        def._board = makeBoard(id, def.board); def._built = true;
+        try { def.physical && def.physical(c, c.REFS.pav[id], (mesh, map, extra) => bindProp(id, mesh, map, extra)); } catch (e) { console.warn('[TrustActivities] physical', id, e); } def.sync && def.sync(state(id), api(id)); if (c.bakeStatic) { if (def.g) c.bakeStatic(def.g, id + '_activity_baked'); c.bakeStatic(def._board.g, id + '_board_baked'); } }
       catch (e) { console.warn('[TrustActivities] build failed', id, e); }
     }
     c.rebuildTargets && c.rebuildTargets();
@@ -205,6 +260,6 @@
     complete: (id, art) => complete(id, art),
     // Pick an option by its id while a given step is showing (used by in-world props).
     choose(id, stepKey, optId) { if (!cur || cur.id !== id) return false; const step = DEFS[id].step(state(id), api(id)); if (step.key !== stepKey) return false; const o = (step.options || []).find(x => x.id === optId); if (o) pick(id, o); return !!o; },
-    defs: DEFS,
+    defs: DEFS, props: () => PROPS.map(r => ({ id: r.id, name: r.name, live: !!r._live })),
   };
 })();

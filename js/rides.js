@@ -799,6 +799,7 @@
     c.rig.position.set(pos.x - (cal.hx * cs + cal.hz * sn), floorY, pos.z - (-cal.hx * sn + cal.hz * cs));
   }
   function start(id, still) {
+    c.Manip?.cancel(); c.Held?.drop('ride');   // nothing stays stuck to a hand on a ride
     c.stopMotion(); c.S.ui.modal = 'ride-motion'; const xr = isXR();
     active = { id, still: !!still, xr, fov: c.camera.fov, t: 0, cal: xr ? xrCalibrate() : null, rigPos: c.rig.position.clone(), rigRot: c.rig.rotation.y };
     $('exitRide').textContent = id === 'fireworks' ? 'Return to festival · Esc' : 'Exit ride · Esc';
