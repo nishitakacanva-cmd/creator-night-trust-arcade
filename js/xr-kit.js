@@ -234,7 +234,7 @@
   /* ---------- placement + picking ---------- */
   const _p = () => new c.THREE.Vector3();
   function headPose() {
-    const cam = c.renderer.xr.getCamera(), p = _p(), d = _p(); cam.getWorldPosition(p); cam.getWorldDirection(d); d.y = 0;
+    const cam = c.camera, p = _p(), d = _p(); cam.getWorldPosition(p); cam.getWorldDirection(d); d.y = 0;
     if (d.lengthSq() < 1e-6) d.set(0, 0, -1); d.normalize(); return { p, d };
   }
   function place(force) {

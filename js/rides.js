@@ -511,7 +511,7 @@
     }
     if (PIT.held && Math.hypot(c.player.x - PIT.x, c.player.z - PIT.z) > 10 && !isXR()) putBack(PIT.held, 'left');
     updatePreview();
-    if (PIT.held && isXR()) { const cm = PIT.card.mesh; cm.visible = true; cm.position.copy(PIT.held.pos).add(V3(0, .2, 0)); cm.lookAt(c.renderer.xr.getCamera().getWorldPosition(V3())); }
+    if (PIT.held && isXR()) { const cm = PIT.card.mesh; cm.visible = true; cm.position.copy(PIT.held.pos).add(V3(0, .2, 0)); cm.lookAt(c.camera.getWorldPosition(V3())); }
     HOOPS.forEach(h => { h.flash = Math.max(0, h.flash - dt); h.mat.emissiveIntensity = .6 + h.flash * 2.2; });
     const near = Math.hypot(c.player.x - PIT.x, c.player.z - PIT.z) < 4.2;
     PIT.splash.forEach(s => { s.t += dt; }); while (PIT.splash.length && PIT.splash[0].t > 1.2) PIT.splash.shift();
@@ -710,7 +710,7 @@
         if (k >= 1) { CL.state = 'tray'; CL.msg = ''; c.Sound.play('stamp'); c.toast('Your capsule is in the hatch — collect it.', 'ok'); lookAtLocal(CL.tray); }
         break;
       }
-      case 'card': { CL.cardT = Math.min(1, (CL.cardT || 0) + dt / .5); CL.card.mesh.position.y = .95 + .5 * (1 - Math.pow(1 - CL.cardT, 3)); if (isXR()) CL.card.mesh.lookAt(c.renderer.xr.getCamera().getWorldPosition(V3()).sub(CL.g.position)); else CL.card.mesh.rotation.set(-.12, 0, 0); break; }
+      case 'card': { CL.cardT = Math.min(1, (CL.cardT || 0) + dt / .5); CL.card.mesh.position.y = .95 + .5 * (1 - Math.pow(1 - CL.cardT, 3)); if (isXR()) CL.card.mesh.lookAt(c.camera.getWorldPosition(V3()).sub(CL.g.position)); else CL.card.mesh.rotation.set(-.12, 0, 0); break; }
       default: break;
     }
     CL.claw.position.set(CL.x, CL.y, CL.z); CL.bridge.position.z = CL.z;
@@ -799,6 +799,7 @@
     c.rig.position.set(pos.x - (cal.hx * cs + cal.hz * sn), floorY, pos.z - (-cal.hx * sn + cal.hz * cs));
   }
   function start(id, still) {
+    if (c.XRS?.ar) { c.toast('Rides stay off in passthrough AR — try them in VR or on screen.'); return; }
     c.Manip?.cancel(); c.Held?.drop('ride');   // nothing stays stuck to a hand on a ride
     c.stopMotion(); c.S.ui.modal = 'ride-motion'; const xr = isXR();
     active = { id, still: !!still, xr, fov: c.camera.fov, t: 0, cal: xr ? xrCalibrate() : null, rigPos: c.rig.position.clone(), rigRot: c.rig.rotation.y };
@@ -975,6 +976,12 @@
     regionAt, regions: () => Object.fromEntries(Object.entries(RIDES).map(([k, r]) => [k, { region: r.region, arrive: r.arrive }])),
     get active() { return active; },
     debug: () => ({ coasterLength: +CO.L.toFixed(1), rideSeconds: CO.table ? +CO.table.T.toFixed(1) : 0, clearance: CO.clearance, holding: !!PIT.held, fall: FA.phase, score: PIT.score.slice(), dunk: { mode: PIT.mode, sorted: PIT.balls.filter(b => b.sorted).length, firstTry: PIT.firstTry, attempts: PIT.attempts, done: PIT.done, next: PIT.next, states: PIT.balls.map(b => b.state) } }),
+    // AR life-size stations: the objects that make up a station, and where its centre is on the festival ground.
+    station(id) {
+      if (id === 'collab') return { c: { x: CL.p.x, z: CL.p.z + .2 }, roots: [CL.g] };
+      if (id === 'pit') return { c: { x: PIT.x, z: PIT.z + 1.2 }, roots: [PIT.g, c.WORLD.getObjectByName('pit_rack'), c.WORLD.getObjectByName('dunk_console'), PIT.board.mesh, PIT.marker, PIT.preview, PIT.card.mesh, ...PIT.balls.map(b => b.mesh)].filter(Boolean) };
+      return null;
+    },
     _pit: PIT, _co: CO, _fa: FA, _claw: CL, clawDrop, clawState: () => ({ state: CL.state, x: +CL.x.toFixed(3), z: +CL.z.toFixed(3), y: +CL.y.toFixed(3), prize: CL.prize && { id: CL.prize.id, cap: CL.prize.cap.id, choice: CL.prize.choice }, answered: Object.assign({}, CL.answered), msg: CL.msg }),
   };
 })();

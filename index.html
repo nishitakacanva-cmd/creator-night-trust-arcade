@@ -2709,7 +2709,7 @@ class Bubble {
   show(text, sec) { this.text = text; this.t = sec; this.scr.invalidate(); }
   update(dt, p) {
     this.t -= dt; this.scr.mesh.visible = this.t > 0 && p.near;
-    if (this.scr.mesh.visible) { const cam = XRS.active ? renderer.xr.getCamera() : camera; cam.getWorldPosition(_v); this.scr.mesh.position.set(p.pos.x, p.group.position.y + (p.seated ? 1.7 : 2.25), p.pos.z); this.scr.mesh.lookAt(_v.x, this.scr.mesh.position.y, _v.z); }
+    if (this.scr.mesh.visible) { const cam = camera; /* three copies the XR head pose (rig applied) into the user camera every frame */ cam.getWorldPosition(_v); this.scr.mesh.position.set(p.pos.x, p.group.position.y + (p.seated ? 1.7 : 2.25), p.pos.z); this.scr.mesh.lookAt(_v.x, this.scr.mesh.position.y, _v.z); }
   }
 }
 
@@ -4047,7 +4047,7 @@ async function fastTravel(t) {
   if (_isTraveling) return; _isTraveling = true;
   try {
     const f = $('fade'); f.style.opacity = '1'; Sound.play('whoosh'); await wait(0.3);
-    if (XRS.active) { renderer.xr.getCamera().getWorldPosition(_hp); rig.position.x += t.x - _hp.x; rig.position.z += t.z - _hp.z; }
+    if (XRS.active) { camera.getWorldPosition(_hp); rig.position.x += t.x - _hp.x; rig.position.z += t.z - _hp.z; }
     else { player.x = t.x; player.z = t.z; player.yaw = t.yaw; player.pitch = -0.04; player.vx = player.vz = player.scrollV = 0; lookQ.x = lookQ.y = 0; }
     updateLightBudget(); Tour.stop(true); await wait(0.1); f.style.opacity = '0'; Sound.play('teleport');
     if(t.ride&&!XRS.active&&!S.ui.modal)window.TrustRides?.open(t.ride);
@@ -4118,7 +4118,7 @@ const raycaster = new THREE.Raycaster();
 const hover = { data: null, mesh: null, screen: null, outlined: [], cue: '' };
 const _o = new THREE.Vector3(), _d = new THREE.Vector3(), _hp = new THREE.Vector3(), _ndc = new THREE.Vector2(), _qq = new THREE.Quaternion();
 const _pp = { x: 0, z: 0 };
-function playerPos() { if (XRS.active) { renderer.xr.getCamera().getWorldPosition(_hp); _pp.x = _hp.x; _pp.z = _hp.z; } else { _pp.x = player.x; _pp.z = player.z; } return _pp; }
+function playerPos() { if (XRS.active) { camera.getWorldPosition(_hp); _pp.x = _hp.x; _pp.z = _hp.z; } else { _pp.x = player.x; _pp.z = player.z; } return _pp; }
 let thirdPerson = false;
 function toggleView() {
   if (XRS.active || Shot.active || S.ui.modal) return;
@@ -4418,11 +4418,13 @@ function onXRStart() {
   XRS.active = true; Tour.stop(true); MODALS.forEach(m => closeModal(m, true)); S.ui.modal = null; releasePointer();
   rig.position.set(player.x, groundAt(player.x, player.z), player.z); rig.rotation.set(0, player.yaw, 0); camera.position.set(0, 0, 0); camera.rotation.set(0, 0, 0);
   Manip.cancel(); Held.drop('xr'); XRS.prevQuality = QUALITY; applyQuality(QUALITY, true);   // same light tier as the page: no shader recompile on entry
+  if (XRS.ar) { logEvent('xr_session_start', { mode: 'ar' }); return; }
   if (!S.started) VRPanel.show('welcome'); else toast(T('tourOff'));
   logEvent('xr_session_start', {}); updateReticle(); setHint('');
 }
 function onXREnd() {
-  XRS.active = false; const xc = renderer.xr.getCamera(); xc.getWorldPosition(_hp);
+  if (XRS.ar || AR.on) { AR.restore(); XRS.active = false; Manip.cancel(); Held.drop('xr'); applyQuality(XRS.prevQuality || QUALITY, false); VRPanel.hide(); XRS.tele.marker.visible = false; XRS.ctrls.forEach(c => { c.userData.dot.visible = false; }); rig.position.set(0, 0, 0); rig.rotation.set(0, 0, 0); camera.position.set(0, player.eye, 0); camera.rotation.set(0, 0, 0); applyRig(1); logEvent('xr_session_end', {}); return; }
+  XRS.active = false; const xc = camera; xc.getWorldPosition(_hp);
   const p = { x: Number.isFinite(_hp.x) ? _hp.x : rig.position.x, y: Number.isFinite(_hp.z) ? _hp.z : rig.position.z }; resolveCollisions(p);
   player.x = p.x; player.z = p.y; player.yaw = rig.rotation.y; player.pitch = 0; rig.position.y = 0; camera.position.set(0, player.eye, 0);
   Manip.cancel(); Held.drop('xr'); applyQuality(XRS.prevQuality || QUALITY, false); VRPanel.hide(); XRS.tele.marker.visible = false; XRS.ctrls.forEach(c => { c.userData.dot.visible = false; });
@@ -4431,13 +4433,13 @@ function onXREnd() {
 function controllerRay(c) { c.updateMatrixWorld(); const o = new THREE.Vector3().setFromMatrixPosition(c.matrixWorld); const d = new THREE.Vector3(0, 0, -1).applyQuaternion(c.getWorldQuaternion(_qq)).normalize(); return { o, d }; }
 function updateXR(dt) {
   if (!XRS.active) return; const session = renderer.xr.getSession(); if (!session) return;
-  const head = renderer.xr.getCamera(); head.getWorldPosition(_hp); head.getWorldDirection(_d); const headDir = _d.clone(); XRS.headYaw = Math.atan2(-headDir.x, -headDir.z);
-  if (!window.TrustRides?.active) rig.position.y = lerp(rig.position.y, groundAt(_hp.x, _hp.z), 0.2);
+  const head = camera; head.getWorldPosition(_hp); head.getWorldDirection(_d); const headDir = _d.clone(); XRS.headYaw = Math.atan2(-headDir.x, -headDir.z);
+  if (XRS.ar) AR.update(); else if (!window.TrustRides?.active) rig.position.y = lerp(rig.position.y, groundAt(_hp.x, _hp.z), 0.2);
   for (const src of session.inputSources) {
     const gp = src.gamepad; if (!gp) continue;
     const hand = src.handedness, ax = gp.axes.length >= 4 ? gp.axes[2] : (gp.axes[0] || 0), ay = gp.axes.length >= 4 ? gp.axes[3] : (gp.axes[1] || 0);
     const prev = XRS.prev.get(src) || [], now = gp.buttons.map(b => b.pressed); XRS.prev.set(src, now); const edge = i => !!now[i] && !prev[i];
-    const locked = xrLocked();
+    const locked = xrLocked() || !!XRS.ar;   // AR: you walk your own room; no artificial locomotion or teleport
     if (hand === 'left') { if (!locked) xrLocomotion(ax, ay, dt, headDir); }
     else if (hand === 'right') {
       if (!locked && Math.abs(ax) > 0.7 && Math.abs(ay) < 0.5 && XRS.snapArmed) { xrSnap(ax > 0 ? -1 : 1); XRS.snapArmed = false; } else if (Math.abs(ax) < 0.3) XRS.snapArmed = true;
@@ -4447,7 +4449,8 @@ function updateXR(dt) {
       else if (T3.on && T3.c && T3.c.userData.source === src && ay > -0.3) xrTeleportCommit();
     }
     if (edge(4)) toggleSound();
-    if (edge(5)) { if (window.TrustRides?.active) window.TrustRides.stop(); else if (window.TrustXR?.blocking()) window.TrustXR.close(); else if (window.TrustActivities?.isOpen()) window.TrustActivities.close(); else VRPanel.toggle(); }
+    if (edge(5) && XRS.ar) { if (AR.menuHolder) AR.menuHolder.visible = !AR.menuHolder.visible; }
+    else if (edge(5)) { if (window.TrustRides?.active) window.TrustRides.stop(); else if (window.TrustXR?.blocking()) window.TrustXR.close(); else if (window.TrustActivities?.isOpen()) window.TrustActivities.close(); else VRPanel.toggle(); }
   }
   let best = null;
   for (const c of XRS.ctrls) {
@@ -4469,13 +4472,115 @@ function xrLocomotion(ax, ay, dt, headDir) {
 function xrSnap(dir) { const ang = dir * Math.PI / 6, dx = rig.position.x - _hp.x, dz = rig.position.z - _hp.z, c = Math.cos(ang), s = Math.sin(ang); rig.position.x = _hp.x + dx * c + dz * s; rig.position.z = _hp.z - dx * s + dz * c; rig.rotation.y += ang; }
 function xrPick(o, d) { return window.TrustXR?.pick(o, d) || pick(o, d, 4.5); }
 function xrLocked() { return VRPanel.blocking() || !!window.TrustRides?.active || !!window.TrustXR?.blocking(); }
-function xrTeleportCommit() { const T2 = XRS.tele; if (T2.on && T2.valid && !xrLocked() && !Manip.cur) { renderer.xr.getCamera().getWorldPosition(_hp); rig.position.x += T2.p.x - _hp.x; rig.position.z += T2.p.z - _hp.z; XRIO.pulse(0.4, 40); logEvent('xr_teleport', {}); } T2.on = false; T2.c = null; T2.marker.visible = false; }
-function onXRSelect(c) { if (Manip.cur) return; if (window.TrustRides?.xrGrab?.(c, true)) return; const res = c.userData.hover || (() => { const r = controllerRay(c); return xrPick(r.o, r.d); })(); if (res) activate(res, 'xr'); }
+function xrTeleportCommit() { const T2 = XRS.tele; if (T2.on && T2.valid && !xrLocked() && !Manip.cur) { camera.getWorldPosition(_hp); rig.position.x += T2.p.x - _hp.x; rig.position.z += T2.p.z - _hp.z; XRIO.pulse(0.4, 40); logEvent('xr_teleport', {}); } T2.on = false; T2.c = null; T2.marker.visible = false; }
+function onXRSelect(c) { if (Manip.cur) return; if (XRS.ar && AR.select(c)) return; if (window.TrustRides?.xrGrab?.(c, true)) return; const res = c.userData.hover || (() => { const r = controllerRay(c); return xrPick(r.o, r.d); })(); if (res) activate(res, 'xr'); }
 function onXRSqueeze(c, down) {
   // Squeeze grabs what the ray (or the hand) is on; release lets go (drop, throw or place, decided by the object).
   if (down) { if (Manip.cur) return; const r = controllerRay(c), res = c.userData.hover || xrPick(r.o, r.d); Manip.begin(res, 'xr', c.userData.i, -1, -1, c); }
   else if (Manip.cur && Manip.cur.src === 'xr' && Manip.cur.ctrl === c) Manip.end(-1, -1, false);
 }
+/* ---------- Passthrough AR (immersive-ar), offered only when the browser supports it ----------
+   Tabletop: the whole festival as a miniature on a table. The player rig is scaled (k festival metres per room metre),
+   so the festival itself is untouched and stays consistent. Life-size: one station (Collab Claw or Claim Dunk) at full
+   size in the room; everything else is simply not drawn (render layer 6). Placement uses hit-test when offered, else a
+   virtual table or floor in front of you. Nothing here captures or stores passthrough camera pixels. */
+const AR_LAYER = 6;
+const AR = {
+  supported: false, on: false, mode: null, k: 55, yaw: 0, station: null, hitSrc: null, saved: null, reticle: null, menu: null, menuHolder: null, place: new THREE.Vector3(), hasHit: false,
+  init() {
+    if (!navigator.xr || !navigator.xr.isSessionSupported) return;
+    navigator.xr.isSessionSupported('immersive-ar').then(ok => { this.supported = !!ok; if (ok) this.button(); }).catch(() => {});
+  },
+  button() {
+    if ($('ARButton')) return; const b = document.createElement('button'); b.id = 'ARButton'; b.type = 'button'; b.textContent = 'ENTER AR · PASSTHROUGH';
+    b.style.cssText = 'position:absolute;bottom:20px;left:calc(50% + 110px);padding:12px 6px;border:1px solid #fff;border-radius:4px;background:rgba(0,0,0,.1);color:#fff;font:normal 13px sans-serif;text-align:center;opacity:.5;outline:none;z-index:999;cursor:pointer;width:170px';
+    b.onmouseenter = () => { b.style.opacity = '1'; }; b.onmouseleave = () => { b.style.opacity = '.5'; }; b.onclick = () => this.start(); document.body.appendChild(b);
+  },
+  async start() {
+    if (!navigator.xr || renderer.xr.isPresenting) return;
+    let session; try { session = await navigator.xr.requestSession('immersive-ar', { requiredFeatures: ['local-floor'], optionalFeatures: ['hit-test', 'anchors', 'plane-detection', 'hand-tracking', 'layers'] }); }
+    catch (e) { toast('Passthrough AR is not available on this device or browser.'); logEvent('ar_unavailable', {}); return; }
+    XRS.ar = true; this.on = true; renderer.xr.setReferenceSpaceType('local-floor');
+    await renderer.xr.setSession(session);
+    try { const viewer = await session.requestReferenceSpace('viewer'); this.hitSrc = session.requestHitTestSource ? await session.requestHitTestSource({ space: viewer }) : null; } catch (e) { this.hitSrc = null; }
+    session.addEventListener('end', () => { this.hitSrc = null; });
+    this.enter();
+  },
+  enter() {
+    if (!S.started) startExperience({ sound: false, consent: false });
+    this.saved = { bg: scene.background, fog: scene.fog, cam: camera.layers.mask, ground: REFS.ground ? REFS.ground.visible : true, player: { x: player.x, z: player.z, yaw: player.yaw } };
+    scene.background = null; scene.fog = null; renderer.setClearAlpha(0); if (REFS.ground) REFS.ground.visible = false;
+    for (const n of ['skyline', 'skyline_far', 'stars']) { const o = scene.getObjectByName(n); if (o) { o.userData._arVis = o.visible; o.visible = false; } }
+    scene.traverse(o => { if (o.isLight) o.layers.enable(AR_LAYER); });
+    rig.traverse(o => o.layers.enable(AR_LAYER)); VRPanel.hide();
+    if (!this.reticle) { this.reticle = new THREE.Mesh(new THREE.RingGeometry(.07, .1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#7af0ff', transparent: true, opacity: .9, depthTest: false, toneMapped: false })); this.reticle.renderOrder = 10; this.reticle.raycast = () => {}; scene.add(this.reticle); this.reticle.layers.enable(AR_LAYER); }
+    this.ensureMenu(); this.setMode('place'); logEvent('ar_session_start', { hitTest: !!this.hitSrc });
+  },
+  ensureMenu() {
+    if (this.menu) return;
+    const scr = new CanvasScreen({ name: 'ar_menu', w: .34, h: .3, ppm: 1300, draw: (c, w, h, s) => {
+      c.fillStyle = 'rgba(18,13,24,.95)'; rrect(c, 0, 0, w, h, 24); c.fill(); txt(c, 'Creator Night · AR', 22, 44, 26, { w: 800, color: PALETTE.amber });
+      const m = this.mode, msg = m === 'place' ? 'Point at a table and pull the trigger to set the festival down.' : m === 'place-life' ? 'Point at open floor and pull the trigger to place the ' + (this.station === 'pit' ? 'Claim Dunk pit' : 'Collab Claw') + '.' : m === 'life' ? 'Life-size ' + (this.station === 'pit' ? 'Claim Dunk' : 'Collab Claw') + '. Walk around it.' : 'Your tabletop festival. Pick a station to bring it life-size.';
+      fitPara(c, msg, 22, 56, w - 44, 70, 20, { w: 500, color: 'rgba(250,247,244,.9)' });
+      const bw = w - 44, bh = 54; let y = 138;
+      const btn = (id, label, fn) => { uiBtn(c, s, id, 22, y, bw, bh, label, { kind: 'ghost', size: 20, onClick: fn }); y += bh + 8; };
+      if (m === 'table') { btn('claw', 'Collab Claw · life-size', () => { this.station = 'collab'; this.setMode('place-life'); }); btn('pit', 'Claim Dunk · life-size', () => { this.station = 'pit'; this.setMode('place-life'); }); btn('again', 'Move the table festival', () => this.setMode('place')); }
+      else if (m === 'life' || m === 'place-life') { btn('table', 'Back to the tabletop', () => this.setMode('place')); if (m === 'life') btn('move', 'Move it', () => this.setMode('place-life')); }
+      btn('exit', 'Exit AR', () => renderer.xr.getSession()?.end());
+    } });
+    this.menu = scr; scr.mesh.layers.enable(AR_LAYER); this.menuHolder = new THREE.Group(); this.menuHolder.add(scr.mesh); scr.mesh.position.set(0, .08, -.06); scr.mesh.rotation.x = -.6; this.menuHolder.layers.enable(AR_LAYER);
+  },
+  attachMenu() { const left = XRS.ctrls.find(c => c.userData.hand === 'left') || XRS.ctrls[0]; if (!left || !this.menuHolder) return; if (this.menuHolder.parent !== left) { left.add(this.menuHolder); this.menuHolder.visible = true; } },
+  setMode(m) { this.mode = m; this.menu?.invalidate(); if (m === 'place' || m === 'table') this.setLife(null); if (m === 'place') this.k = 55; if (m === 'place-life') this.setLife(this.station); },
+  setLife(id) {
+    // Draw only the station (plus lights, your hands and UI) while life-size; pick only station objects too.
+    if (id) { const st = window.TrustRides?.station(id); if (!st) return; st.roots.forEach(r => r.traverse(o => o.layers.enable(AR_LAYER))); camera.layers.mask = 1 << AR_LAYER; raycaster.layers.mask = 1 << AR_LAYER; }
+    else { camera.layers.mask = this.saved ? this.saved.cam : 1; raycaster.layers.mask = 1; }
+  },
+  viewer() { const f = renderer.xr.getFrame(), ref = renderer.xr.getReferenceSpace(); return f && ref ? f.getViewerPose(ref) : null; },
+  update() {
+    if (!this.on) return; this.attachMenu();
+    const vp = this.viewer(); if (!vp) return; const hp = vp.transform.position, head = new THREE.Vector3(hp.x, hp.y, hp.z);
+    const placing = this.mode === 'place' || this.mode === 'place-life'; if (this.reticle) this.reticle.visible = placing; if (!placing) return;
+    // where would it go? a hit-test result, else a virtual table (0.72 m) or the floor, in front of you
+    let p = null; const f = renderer.xr.getFrame(), ref = renderer.xr.getReferenceSpace();
+    if (this.hitSrc && f && ref) { const r = f.getHitTestResults(this.hitSrc); if (r.length) { const pose = r[0].getPose(ref); if (pose) p = new THREE.Vector3(pose.transform.position.x, pose.transform.position.y, pose.transform.position.z); } }
+    this.hasHit = !!p;
+    if (!p) { const q = vp.transform.orientation, dir = new THREE.Vector3(0, 0, -1).applyQuaternion(new THREE.Quaternion(q.x, q.y, q.z, q.w)); dir.y = 0; if (dir.lengthSq() < 1e-4) dir.set(0, 0, -1); dir.normalize(); p = head.clone().addScaledVector(dir, this.mode === 'place' ? .75 : 1.7); p.y = this.mode === 'place' ? .72 : 0; }
+    this.place.copy(p); this.head = head;
+    this.apply(p, head);   // the miniature (or the station) follows the reticle until you confirm
+    // the reticle lives in festival space: room → festival through the (possibly scaled) rig
+    rig.updateMatrixWorld(true); this.reticle.position.copy(p).applyMatrix4(rig.matrixWorld); this.reticle.scale.setScalar(rig.scale.x);
+  },
+  apply(T, head) {
+    const u = new THREE.Vector3(head.x - T.x, 0, head.z - T.z); if (u.lengthSq() < 1e-4) u.set(0, 0, 1); u.normalize();
+    const yaw = Math.atan2(-u.x, u.z); let C, k;
+    if (this.mode === 'place') { C = new THREE.Vector3(0, 0, 4); k = this.k; }
+    else { const st = window.TrustRides?.station(this.station); if (!st) return; C = new THREE.Vector3(st.c.x, 0, st.c.z); k = 1; }
+    // festival = rig.position + R(yaw)·(k·room)  ⇒  rig.position = C − R(yaw)·(k·T)
+    rig.scale.setScalar(k); rig.rotation.set(0, yaw, 0); const kt = T.clone().multiplyScalar(k).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw); rig.position.copy(C).sub(kt); this.yaw = yaw;
+  },
+  commit() {
+    const head = this.head; if (!head) return; this.apply(this.place.clone(), head); if (this.reticle) this.reticle.visible = false;
+    if (this.mode === 'place') { this.setMode('table'); toast('Festival placed. Lean in and walk around it.'); }
+    else { this.setLife(this.station); this.mode = 'life'; this.menu?.invalidate(); toast('Life-size. Walk around it and use its controls.'); }
+    XRIO.pulse(.5, 40); logEvent('ar_place', { mode: this.mode, hitTest: this.hasHit });
+  },
+  select(c) {
+    // trigger in AR: the AR menu first, then placement; otherwise the normal ray activation (station controls)
+    if (this.menuHolder && this.menuHolder.visible) { const r = controllerRay(c), rc = new THREE.Raycaster(r.o, r.d, 0, 3); rc.layers.enableAll(); const h = rc.intersectObject(this.menu.mesh, false)[0]; if (h) { const b = this.menu.hit(h.uv); if (b) { Sound.play('click'); b.onClick(); XRIO.pulse(.25, 20); return true; } } }
+    if (this.mode === 'place' || this.mode === 'place-life') { this.commit(); return true; }
+    return false;
+  },
+  restore() {
+    if (!this.on) return; this.on = false; XRS.ar = false; this.setLife(null);
+    const sv = this.saved || {}; scene.background = sv.bg || scene.background; scene.fog = sv.fog || null; renderer.setClearAlpha(1); if (REFS.ground) REFS.ground.visible = sv.ground !== false;
+    for (const n of ['skyline', 'skyline_far', 'stars']) { const o = scene.getObjectByName(n); if (o && o.userData._arVis !== undefined) o.visible = o.userData._arVis; }
+    rig.scale.setScalar(1); if (this.reticle) this.reticle.visible = false; if (this.menuHolder) this.menuHolder.removeFromParent();
+    if (sv.player) { player.x = sv.player.x; player.z = sv.player.z; player.yaw = sv.player.yaw; }
+    raycaster.layers.mask = 1; camera.layers.mask = sv.cam || 1; this.mode = null; logEvent('ar_session_end', {});
+  },
+};
 /* in-world panel for VR: welcome + look, menu (places, rides, you), photo */
 const VRPanel = {
   group: null, screen: null, mode: null, tab: 'places', thumbs: {},
@@ -4488,7 +4593,7 @@ const VRPanel = {
     LOOKS.forEach(l => { const im = new Image(); im.onload = () => this.screen.invalidate(); im.src = `assets/ui/${l.model}.jpg`; this.thumbs[l.model] = im; });
     window.addEventListener('identitychange', () => this.screen.invalidate());
   },
-  place(g, dist, dy) { const cam = renderer.xr.getCamera(); cam.getWorldPosition(_hp); cam.getWorldDirection(_d); _d.y = 0; if (_d.lengthSq() < 1e-6) _d.set(0, 0, -1); _d.normalize(); g.position.copy(_hp).addScaledVector(_d, dist); g.position.y = _hp.y + dy; g.lookAt(_hp.x, g.position.y, _hp.z); },
+  place(g, dist, dy) { const cam = camera; cam.getWorldPosition(_hp); cam.getWorldDirection(_d); _d.y = 0; if (_d.lengthSq() < 1e-6) _d.set(0, 0, -1); _d.normalize(); g.position.copy(_hp).addScaledVector(_d, dist); g.position.y = _hp.y + dy; g.lookAt(_hp.x, g.position.y, _hp.z); },
   show(mode, tab) { if (!XRS.active || !this.group) return; this.mode = mode; if (tab) this.tab = tab; this.placeIn = 3; this.group.visible = false; this.screen.invalidate(); },
   hide() { this.mode = null; if (this.group) this.group.visible = false; },
   toggle() { if (this.mode === 'menu') this.hide(); else this.show('menu'); },
@@ -4716,7 +4821,7 @@ async function init() {
   await Promise.all([loadFonts(), Assets.loadAll(p => setLoad(0.05 + p * 0.8, p > 0.5 ? T('loadingPeople') : T('loading')))]);
   setLoad(0.88);
   buildWorld(); setupLights(); initIMAG(); FX.init(); Card.init(); spawnPeople(); setupGames(); Maze.setup(); VRPanel.init();
-  setupInput(); setupXR(); bindUI();
+  setupInput(); setupXR(); AR.init(); bindUI();
   window.TrustXR?.install({ THREE, scene, renderer, rig, camera, CanvasScreen, uiBtn, txt, rrect, darkBg, wrapLines, F, PALETTE, rboxGeo, XRS, VRPanel, S, closeModal, Sound, rebuildTargets: () => { RAY_TARGETS = [...interactables, ...occluders]; } });
   window.TrustXR?.registerOverlay(VRPanel.screen.mesh, () => VRPanel.group.visible);
   $('btnView').onclick=toggleView;
@@ -4822,6 +4927,12 @@ function debugAPI() {
     // QA: screen position of a bound activity prop's hit target (for real clicks).
     propAt(zone, name) { const A = window.TrustActivities; if (!A) return null; let hit = null; scene.traverse(o => { if (!hit && o.isMesh && o.userData.interact && (o.name === name || o.name === 'hit_' + name) && (!zone || true)) hit = o; }); if (!hit) return null; hit.updateWorldMatrix(true, false); const b = new THREE.Box3().setFromObject(hit), c = b.getCenter(new THREE.Vector3()); const v = c.clone().project(activeCamera); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight, on: v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1, w: [c.x, c.y, c.z] }; },
     drink() { return window.TrustSocial?.drink?.(); },
+    rigPos() { return [+rig.position.x.toFixed(2), +rig.position.y.toFixed(2), +rig.position.z.toFixed(2), +rig.scale.x.toFixed(2)]; },
+    xrEnd() { const s = renderer.xr.getSession(); if (s) s.end(); return !!s; },
+    // QA (emulator only): put the emulated right controller 40 cm in front of a claw control, pointing at it.
+    aimControllerAt(what) { const d = window.__xr; if (!d) return null; const CLW = window.TrustRides._claw, o = what === 'drop' ? CLW.button : CLW.stick; const w = o.getWorldPosition(new THREE.Vector3()); rig.updateMatrixWorld(true); const inv = rig.matrixWorld.clone().invert(); const room = w.clone().applyMatrix4(inv); const from = room.clone().add(new THREE.Vector3(0, .25, .35).applyAxisAngle(new THREE.Vector3(0, 1, 0), -rig.rotation.y)); const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(from, room, new THREE.Vector3(0, 1, 0))); d.controllers.right.position.set(from.x, from.y, from.z); d.controllers.right.quaternion.set(q.x, q.y, q.z, q.w); return { room: [room.x, room.y, room.z].map(v => +v.toFixed(2)) }; },
+    ar() { return { supported: AR.supported, on: AR.on, mode: AR.mode, station: AR.station, k: rig.scale.x, hitTest: !!AR.hitSrc, camMask: camera.layers.mask, rig: [+rig.position.x.toFixed(2), +rig.position.y.toFixed(2), +rig.position.z.toFixed(2)], bg: !!scene.background }; },
+    arStart() { return AR.start(); }, arCommit() { AR.commit(); return AR.mode; }, arMode(m, st) { if (st) AR.station = st; AR.setMode(m); return AR.mode; },
     prof() { return { ms: Object.fromEntries(Object.entries(FP.avg).map(([k, v]) => [k, +v.toFixed(2)])), redrawsPerFrame: +FP.redraws.toFixed(2), screens: SCREENS.length, live: SCREENS.filter(s => s.live).length, rayTargets: RAY_TARGETS.length, occluders: occluders.length, occluderTris: occluders.reduce((a, m) => a + (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3, 0) | 0, people: PEOPLE.length, mixersActive: PEOPLE.filter(p => p.ok && p.group.visible).length }; },
     collidersIn(x0, z0, x1, z1) { return colliders.filter(c => c.enabled && (c.type === 'circle' ? c.x + c.r > x0 && c.x - c.r < x1 && c.z + c.r > z0 && c.z - c.r < z1 : c.type === 'box' ? c.x1 > x0 && c.x0 < x1 && c.z1 > z0 && c.z0 < z1 : Math.hypot(c.x - (x0 + x1) / 2, c.z - (z0 + z1) / 2) < Math.hypot(x1 - x0, z1 - z0) / 2 + Math.hypot(c.hw, c.hd))).map(c => ({ n: c.name, t: c.type, x0: +(c.x0 ?? c.x).toFixed?.(2), z0: +(c.z0 ?? c.z).toFixed?.(2), x1: c.x1, z1: c.z1, r: c.r })); },
     trees() { return TREES.map(t => ({ ...t })); },
