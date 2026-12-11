@@ -175,7 +175,7 @@ body.shotmode #hud,body.shotmode #reticle,body.shotmode #VRButton{display:none!i
 }
 </style>
 <link rel="stylesheet" href="css/social-spaces.css?v=5.0.0">
-<link rel="stylesheet" href="css/off-the-feed.css?v=5.1.1">
+<link rel="stylesheet" href="css/off-the-feed.css?v=5.1.2">
 </head>
 <body>
 <div id="stage"></div>
@@ -4859,7 +4859,7 @@ function frame(dt, draw = true) {
   Show.update(dt); FP.mark('show'); updatePeople(dt); Self.update(dt, player.moving); FP.mark('people'); window.TrustSocial?.updateHeldProps(); window.TrustSocial?.tick?.(dt); updateGames(dt);
   updateXR(dt); VRPanel.update(dt); window.TrustXR?.update(dt); FP.mark('xr'); window.TrustRides?.update(dt); FP.mark('rides'); window.TrustActivities?.update(dt); FP.mark('activities');
   if (frameN % 3 === 0 && (!S.ui.modal || S.ui.modal === 'activity')) updateHover(); Manip.tick(); FarCull.update(); FP.mark('hover');
-  updateZones(dt); checkExit(); updateTweens(dt); Research.update(dt);Lounge.update();
+  updateZones(dt); checkExit(); updateTweens(dt); Research.update(dt);Lounge.update();window.TrustDanceReel?.update();
 
   if (REFS.fx.aviationPts) REFS.fx.aviationPts.visible = Math.sin(Show.elapsed * 3) > 0;
   Sound.update(dt); if (frameN % 2 === 0) MiniMap.update(dt * 2); FP.mark('misc');
@@ -4868,10 +4868,10 @@ function frame(dt, draw = true) {
   let redraws = 0; if ((XRS.active || !S.ui.modal || S.ui.modal==='ride-motion' || S.ui.modal==='activity') && (draw || frameN % 30 === 0)) { activeCamera.getWorldPosition(_scrCam); for (const s of SCREENS) if ((s.dirty || (s.live && liveTick)) && screenOnShow(s)) { s.redraw(Show.elapsed); redraws++; } }
   FP.redraws = FP.redraws * 0.9 + redraws * 0.1; FP.mark('screens');
   const every = QUALITY === 'high' ? 8 : 16; if (frameN % every === 0 || frameN < 4) renderer.shadowMap.needsUpdate = true;
-  if (!draw || (!XRS.active && S.ui.modal && S.ui.modal !== 'ride-motion' && S.ui.modal !== 'activity' && frameN % 4 !== 0)) return;
+  if (!draw || (!XRS.active && S.ui.modal && S.ui.modal !== 'ride-motion' && S.ui.modal !== 'activity' && S.ui.modal !== 'dance-reel' && frameN % 4 !== 0)) return;
   renderer.info.reset();
   if (Booth.recording) { const shot = captureCamera(Booth.cam, 720); Booth.recording.ctx.drawImage(shot, 0, 0); }
-  else Post.render(dt);
+  else {Post.render(dt);window.TrustDanceReel?.draw();}
   FP.mark('render');
 }
 
@@ -4895,6 +4895,7 @@ async function init() {
  Tour.init(); MiniMap.init(); applyQuality(QUALITY, false);   // applyQuality → AutoQ.apply decides whether a composer is needed
   window.TrustSocial.install({THREE, toast, Manip, Held, renderer, scene, controllerRay, XRS, XRIO, pick, groundAt, activeCam: () => activeCamera, lastRay: () => LAST_RAY, aimRay: () => Manip.ray(isTouch() ? 'touch' : 'mouse', null, ptr.locked || isTouch() ? -1 : ptr.mx, ptr.my), WORLD, REFS, MAT, Person, Assets, Self, CanvasScreen, mesh, boxGeo, cylGeo, std, neonSign, drawMark, txt, rrect, setInteractable, colBox, colCircle, openModal, closeModal, Booth, Sound, camera, LAYER_SELF, TRAVEL, SAMPLE_LOUNGE, addPlatform, PEOPLE_BY, Merger, rboxGeo, torusGeo,
     selfie:()=>captureFestivalPhoto(true), capture: () => composePost(captureCamera(camera,1080)), showPhoto, saveFile, player, L, S, persistSoon});
+  window.TrustDanceReel?.install({THREE,WORLD,MAT,mesh,setInteractable,renderer,camera,Shot,Self,people:PEOPLE_BY,S,player,XRS,Booth,Held,Sound,LAYER_SELF,drawMark,handleOf,logEvent,toast,stopMotion(){Lounge.stand();Manip.cancel();keys.clear();player.vx=player.vz=player.scrollV=0;lookQ.x=lookQ.y=0;Tour.stop(true)}});
 
   window.TrustRides.install({THREE,WORLD,REFS,MAT,Merger,mesh,boxGeo,cylGeo,torusGeo,rboxGeo,std,CanvasScreen,txt,uiBtn,rrect,wrapLines,isTouch,
     setInteractable,colBox,colCircle,addPlatform,TRAVEL,ZONES,PLACES,player,S,Sound,openModal,closeModal,Shot,camera,panelQuestions:AUDIENCE_QS,L,
@@ -5028,7 +5029,8 @@ init().catch(e => { console.error(e); $('ldText').textContent = 'Something went 
 <script src="js/activities-physical.js?v=5.1.0" defer></script>
 <script src="js/rides.js?v=5.1.1" defer></script>
 <script src="js/model-slots.js?v=5.0.0" defer></script>
-<script src="js/dj-deck.js?v=5.0.0" defer></script>
+<script src="js/dj-deck.js?v=5.1.2" defer></script>
+<script src="js/dance-reel.js?v=5.1.2" defer></script>
 <script src="js/world-visuals.js?v=5.0.0" defer></script>
 <script src="js/social-spaces.js?v=5.1.1" defer></script><script src="js/brand-art.js?v=5.0.0" defer></script>
 </body>

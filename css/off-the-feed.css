@@ -99,6 +99,15 @@ body:has(#clawStrip:not(.hidden)) #cue{display:none}
 .drink-choice{display:inline-flex;flex-direction:column;align-items:center;gap:4px;min-width:110px}
 .drink-choice img{width:56px;height:56px;object-fit:contain}
 .pack-flatlay{display:block;width:100%;aspect-ratio:16/7;object-fit:cover;border-radius:12px;margin:4px 0 10px}
+#reelJoin{position:fixed;left:50%;transform:translateX(-50%);bottom:168px;max-width:90vw;z-index:55}
+#reelControls{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;width:min(500px,calc(100vw - 20px));max-height:68dvh;overflow:auto;overscroll-behavior:contain;padding:16px;border:1px solid #b477a1;border-top:3px solid #ec6cac;border-radius:20px;background:#241c2cf5;color:var(--paper);z-index:105}
+#reelControls>b{font-size:12px;letter-spacing:.06em;color:#ffd1e8}
+#reelStatus{font-size:14px;line-height:1.45;margin:10px 0}
+#reelPlayback{display:block;max-height:39dvh;max-width:100%;aspect-ratio:9/16;margin:10px auto;background:#100b16;border-radius:12px}
+#reelControls [hidden]{display:none!important}
+#reelControls .btn{min-height:44px;font-size:13px;text-decoration:none}
+body.reel-mode #touchUI,body.reel-mode #quickZoneNav,body.reel-mode #hint,body.reel-mode #socialAction,body.reel-mode #contentCapture,body.reel-mode #labLaunchBar,body.reel-mode #pavilionReward,body.reel-mode #trustMeter,body.reel-mode #hudTR,body.reel-mode #hudTL,body.reel-mode #passportStrip,body.reel-mode #showChip{display:none!important}
+@media(max-width:760px){#reelJoin{bottom:260px}}
 .drink-chips [hidden]{display:none!important}
 #loungeInvite{position:fixed;bottom:110px;left:50%;transform:translateX(-50%);z-index:39;max-width:90vw}
 #loungeChat{position:fixed;right:16px;bottom:85px;width:min(430px,calc(100vw - 32px));max-height:60dvh;overflow:auto;overscroll-behavior:contain;background:#241c2c;color:var(--paper);border:1px solid var(--line);border-top:3px solid #e992ae;border-radius:20px;padding:18px;z-index:45}

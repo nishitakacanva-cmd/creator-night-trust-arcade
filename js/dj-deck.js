@@ -12,6 +12,7 @@
   let playbackRequest = 0;
   let targetVol = 0.62;
   let fadeTimer = null;
+  let reelActive = false, captureContext = null, captureDestination = null;
 
   function ensureAudio() {
     if (!audio) {
@@ -57,7 +58,7 @@
     if (on) {
       playing = true;
       updateUI();
-      a.play().then(() => {
+      return a.play().then(() => {
         if (request === playbackRequest) { fadeTo(targetVol);window.dispatchEvent(new Event('festival-music-change')); }
       }).catch(() => {
         if (request !== playbackRequest) return;
@@ -79,6 +80,7 @@
   }
 
   function onShowSegment(segId, soundOn) {
+    if (reelActive) return;
     if (!soundOn) {
       if (playing) setPlaying(false, false);
       return;
@@ -152,6 +154,18 @@
     });
   }
 
-  window.TrustDJ = { get playing(){return playing && !!audio && !audio.paused}, setPlaying, setVolume, onShowSegment, jumpToCue, mountUI };
+  async function recordingTrack() {
+    const a=ensureAudio();
+    if(a.paused)await setPlaying(true);
+    if(a.paused)throw new Error('Tap Play on the DJ deck, then try recording again.');
+    if(!captureContext){
+      const Context=window.AudioContext||window.webkitAudioContext;if(!Context)throw new Error('Audio recording is unavailable in this browser.');
+      captureContext=new Context();const source=captureContext.createMediaElementSource(a);
+      captureDestination=captureContext.createMediaStreamDestination();source.connect(captureContext.destination);source.connect(captureDestination);
+    }
+    await captureContext.resume();
+    return captureDestination.stream.getAudioTracks()[0].clone();
+  }
+  window.TrustDJ = { get playing(){return playing && !!audio && !audio.paused}, get time(){return audio?.currentTime||0}, setReelActive:on=>{reelActive=!!on}, recordingTrack, setPlaying, setVolume, onShowSegment, jumpToCue, mountUI };
   document.addEventListener('DOMContentLoaded', mountUI);
 })();
